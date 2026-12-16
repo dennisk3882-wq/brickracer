@@ -734,10 +734,13 @@ function fitPin17(id,first,second,axis,pointA,pointB,kindA='round',kindB='round'
  return null;
 }
 function directPivotMount17(hub){
- const top=shWorld(hub).filter(q=>q.gender==='M'&&q.type==='SNAP_CYL'&&Math.abs(q.axis[1])>.999&&q.axis[1]>.99&&q.sections.some(s=>s[0]==='R'&&s[1]===6));
- for(const q of top){
+ const pivots=shWorld(hub).filter(q=>q.gender==='M'&&q.type==='SNAP_CYL'&&Math.abs(q.axis[1])>.999&&q.sections.some(s=>s[0]==='R'&&Math.abs(s[1]-6)<.2));
+ // Shadow port origins are not necessarily at the upper face. Search both
+ // sides, including coincident origins; keep the original fit/collision gates.
+ const offsets=[0];for(let n=1;n<=32;n++)offsets.push(n*.0005,-n*.0005);
+ for(const q of pivots){
   const p=point17(q);
-  for(let dy=.001;dy<=.006;dy+=.0005)for(const mount of placePort17('32316',add(p,[0,dy,0]),[0,1,0],roundPort17)){
+  for(const dy of offsets)for(const mount of placePort17('32316',add(p,[0,dy,0]),[0,1,0],roundPort17)){
    if(verticalDirect17([hub,mount],0,1).length&&!collision(hub,mount))return mount;
   }
  }
@@ -745,7 +748,19 @@ function directPivotMount17(hub){
 }
 async function loadSteeringBench17(){
  await registerOriginalParts17(['4261','32316','32524','43093','3705','3482','3483']);
- const h0={type:'ld:4261',x:10,y:6,z:10,r:0,c:'#868e98'},h1={...h0,x:h0.x+6};
+ const base={type:'ld:4261',x:10,y:6,z:10,r:0,c:'#868e98'};
+ // Find the installed orientation using the original connector profiles,
+ // rather than assuming the catalogue's default orientation is upright.
+ const orientations=[];
+ for(let tilt=0;tilt<6;tilt++)for(let r=0;r<4;r++){
+  const h={...base,tilt,r},ports=shWorld(h);
+  if(ports.some(q=>roundPort17(q)&&Math.abs(q.axis[0])>.999)&&
+     ports.some(q=>q.gender==='F'&&Math.abs(q.axis[1])>.999&&q.sections.some(s=>s[0]==='A'))&&
+     ports.some(q=>q.gender==='M'&&Math.abs(q.axis[1])>.999&&q.sections.some(s=>s[0]==='R'&&Math.abs(s[1]-6)<.2)))orientations.push(h);
+ }
+ const h0=orientations.find(h=>directPivotMount17(h));
+ if(!h0)return {model:null,reason:'Integrierter Drehzapfen',ports:shWorld(base),orientationCandidates:orientations.length};
+ const h1={...h0,x:h0.x+6};
  const hubs=[h0,h1],axis=[1,0,0],vertical=[0,1,0],parts=[...hubs],counters={mount:0,axle:0,wheel:0,rod:0,pins:0,rig:0};
  for(const h of hubs){
   const m=directPivotMount17(h);if(!m)return {model:null,reason:'Integrierter Drehzapfen',counters};
