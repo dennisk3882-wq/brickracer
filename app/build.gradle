@@ -1,0 +1,16 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'de.brickracer.app'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'de.brickracer.app'
+        minSdk 26
+        targetSdk 35
+        versionCode 36
+        versionName '0.17.17-preview'
+        applicationIdSuffix '.step7'
+    }
+    buildTypes { release { minifyEnabled false } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    androidResources { noCompress += ['bin', 'mjs'] }
+}

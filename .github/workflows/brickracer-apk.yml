@@ -1,0 +1,86 @@
+name: BrickRacer Android build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['source/**', 'tools/**', 'tests/**', 'app/**', '.github/workflows/brickracer-apk.yml']
+permissions:
+  contents: write
+concurrency:
+  group: main-android
+  cancel-in-progress: true
+jobs:
+  apk:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download exact official LDraw library
+        run: |
+          curl --fail --location --retry 3 'https://library.ldraw.org/library/updates/complete.zip' -o complete.zip
+          echo '5aa29ab0e89f8956922eb3ccee8bdc98b99c1b51f2766ca3419315b9ad210241  complete.zip' | sha256sum -c
+          python3 tools/restore.py
+          node tests/mechanics17.test.mjs
+          node tests/drive17.test.mjs
+          node tests/mesh17.test.mjs
+          node tests/suspension17.test.mjs
+          node tests/transmission17.test.mjs
+          node tests/mount17.test.mjs
+          node tests/differential17.test.mjs
+          node tests/steering17.test.mjs
+          node tests/systems17.test.mjs
+          node tests/coupling17.test.mjs
+          node tests/racklink17.test.mjs
+          node tests/electric17.test.mjs
+          node tests/dogbox17.test.mjs
+          python3 tools/patch17.py
+      - name: Browser integration test (Chromium, offline library, Rapier)
+        run: |
+          npm install --prefix /tmp/brickracer-browser --no-audit --no-fund playwright@1.51.1
+          /tmp/brickracer-browser/node_modules/.bin/playwright install --with-deps chromium
+          node tests/browser17.test.mjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Use preinstalled Android SDK
+        shell: bash
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ] || [ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]; then
+            sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build debug APK
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Verify APK signature and archive
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          unzip -tq "$APK"
+          python3 -c "import zipfile; z=zipfile.ZipFile('$APK'); assert 'assets/www/index.html' in z.namelist(); assert 'assets/www/rapier.mjs' in z.namelist(); assert len([n for n in z.namelist() if n.startswith('assets/www/library/chunk-')])==175"
+          cp "$APK" BrickRacer-0.17.17-preview-debug.apk
+      - name: Retain verified APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BrickRacer-0.17.17-preview-debug
+          path: BrickRacer-0.17.17-preview-debug.apk
+          compression-level: 0
+          if-no-files-found: error
+      - name: Publish test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum BrickRacer-0.17.17-preview-debug.apk > BrickRacer-0.17.17-preview-debug.apk.sha256
+          gh release create "brickracer-v0.17.17-preview-test-${GITHUB_RUN_ID}" \
+            BrickRacer-0.17.17-preview-debug.apk BrickRacer-0.17.17-preview-debug.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "BrickRacer 0.17.17-preview – Android test" \
+            --notes "Signed debug APK. Full offline LDraw and Rapier 0.21.0. Virtual motor/gear/differential and steering preview; actual mechanical assembly and Android device testing pending. SHA256 file included."

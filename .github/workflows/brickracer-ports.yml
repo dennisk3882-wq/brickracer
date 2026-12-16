@@ -1,0 +1,34 @@
+name: BrickRacer original mechanism diagnostics
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download exact official LDraw library
+        run: |
+          curl --fail --location --retry 3 'https://library.ldraw.org/library/updates/complete.zip' -o complete.zip
+          echo '5aa29ab0e89f8956922eb3ccee8bdc98b99c1b51f2766ca3419315b9ad210241  complete.zip' | sha256sum -c
+          python3 tools/restore.py
+          node tests/mechanics17.test.mjs
+          node tests/drive17.test.mjs
+          node tests/mesh17.test.mjs
+          node tests/suspension17.test.mjs
+          node tests/transmission17.test.mjs
+          node tests/mount17.test.mjs
+          node tests/differential17.test.mjs
+          node tests/steering17.test.mjs
+          node tests/systems17.test.mjs
+          node tests/coupling17.test.mjs
+          node tests/racklink17.test.mjs
+          python3 tools/patch17.py
+      - name: Browser integration test (Chromium, offline library, Rapier)
+        run: |
+          npm install --prefix /tmp/brickracer-browser --no-audit --no-fund playwright@1.51.1
+          /tmp/brickracer-browser/node_modules/.bin/playwright install --with-deps chromium
+          node tests/ports17.test.mjs

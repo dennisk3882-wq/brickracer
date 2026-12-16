@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {spawn} from 'node:child_process';
+const require=createRequire('/tmp/brickracer-browser/package.json');
+const {chromium}=require('playwright');
+const server=spawn('python3',['-m','http.server','8765','--bind','127.0.0.1','--directory','app/src/main/assets/www'],{stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<50;i++){try{if((await fetch('http://127.0.0.1:8765/index.html')).ok)break;}catch{}await new Promise(r=>setTimeout(r,200));}
+ browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']});
+ const page=await browser.newPage({viewport:{width:960,height:540}});
+ const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR',e.message)});
+ await page.goto('http://127.0.0.1:8765/index.html',{waitUntil:'load',timeout:120000});
+ const ready=await page.evaluate(async()=>({library:await window.libraryReady16,rapier:await window.rapierReady16,info:window.libraryInfo16?.(),mechanics:!!window.brickRaceTest?.systems17}));
+ assert.equal(ready.library,true);assert.equal(ready.rapier,true);assert.equal(ready.info.catalog,25235);assert.equal(ready.mechanics,true);
+ console.log('Library and Rapier loaded');
+ const report=await page.evaluate(()=>{
+  const must=(v,m)=>{if(!v)throw Error(m)};
+  const T=window.brickRaceTest;
+  $('raceOpen').click();cancelAnimationFrame(raceRAF);
+  $('course').value='flat17';$('mode13').value='spatial';resetRace();
+  let c=T.inspect17().cars[0];must(c?.spatial14&&!c.fail,'initial race vehicle: '+c?.fail);
+  $('motor17').value='small';$('gear17').value='direct';$('driveMode17').value='shaft';$('cell17').value='nimh';$('group17').value='0';resetRace();
+  c=T.inspect17().cars[0];let b=c.spatial14;T.setThrottle17(1);
+  const energy=b.power17.remaining;
+  powerStep17(c,b,1/480);must(b.power17.remaining<energy,'battery consumption');must(b.omega.some(v=>Math.abs(v)>0),'wheel torque');
+  $('wire17').checked=true;resetRace();c=T.inspect17().cars[0];b=c.spatial14;T.setThrottle17(1);powerStep17(c,b,1/480);must(b.power17.joules===0,'missing wiring must block');
+  $('wire17').checked=false;resetRace();c=T.inspect17().cars[0];b=c.spatial14;T.setThrottle17(1);
+  T.setEngine16('rapier');const before=b.t;for(let i=0;i<12;i++)T.spatialTick14([c],T.inspect17().course,1/120,0,false);
+  must(b.t>before&&b.omega.every(Number.isFinite)&&b.p.every(Number.isFinite),'integrated simulation');
+  must(T.rapierInfo16().steps>=48,'Rapier did not execute 48 physics steps');const rapierSteps=T.rapierInfo16().steps;
+  drawRace();
+  running=true;requestShift17('crawler');must(b.shift17.target==='crawler','live shift');running=false;
+  $('gear17').value='direct';$('ack17').checked=true;$('susp17').value='medium';resetRace();saveSettings17();
+  const data=JSON.parse(JSON.stringify(ldPack(blocks)));must(data.mechanics17?.config?.ack&&data.mechanics17.config.susp==='medium','export config');
+  const imported=parseModel(data);must(imported.length===blocks.length,'import parts');must(transmission17.load(readSettings17(),transmission17.modelKey(imported))?.ack,'import config');
+  $('raceBack').click();
+  return {steps:b.t,rapierSteps,library:window.libraryInfo16(),engine:T.rapierInfo16(),exportedParts:imported.length};
+ });
+ console.log('Integrated race, electrical cutoff, gear shift and JSON roundtrip',JSON.stringify(report));
+ const original=await page.evaluate(async()=>{const {model,analysis,invalid}=await window.brickRaceTest.loadOriginalStarter17();return {parts:model.length,wheels:analysis.wheels,ok:analysis.ok,issues:analysis.issues,invalid,library:window.libraryInfo16()};});
+ console.log('Original LDraw starter',JSON.stringify(original));assert.ok(original.library.loadedChunks>0);assert.ok(original.ok,'Original starter failed: '+JSON.stringify(original));assert.deepEqual(original.invalid,[]);assert.equal(original.wheels,4);
+ const originalRace=await page.evaluate(async()=>{
+  const T=window.brickRaceTest,{model,analysis}=await T.loadOriginalStarter17();
+  blocks=model;changed();$('raceOpen').click();cancelAnimationFrame(raceRAF);
+  $('course').value='flat17';$('mode13').value='spatial';resetRace();
+  let c=T.inspect17().cars[0];if(!c.spatial14||c.fail)throw Error('Original race reset: '+c.fail);
+  $('motor17').value='small';$('gear17').value='direct';$('driveMode17').value='shaft';$('group17').value='0';resetRace();
+  c=T.inspect17().cars[0];const b=c.spatial14;T.setEngine16('rapier');T.setThrottle17(.5);
+  for(let i=0;i<12;i++)T.spatialTick14([c],T.inspect17().course,1/120,0,false);
+  const out={wheels:b.wheels.length,groups:b.groups.length,steps:T.rapierInfo16().steps,time:b.t,fail:c.fail,energy:b.power17.joules,finite:b.p.every(Number.isFinite)&&b.omega.every(Number.isFinite)};
+  $('raceBack').click();return out;
+ });
+ console.log('Original LDraw race',JSON.stringify(originalRace));assert.ok(originalRace.steps>=48);assert.ok(originalRace.time>0&&originalRace.finite);assert.equal(originalRace.wheels,4);assert.ok(originalRace.energy>0);assert.ok(!originalRace.fail,'Original race failed: '+JSON.stringify(originalRace));
+ const gearBench=await page.evaluate(async()=>{
+  const T=window.brickRaceTest,r=await T.loadGearBench17();let coupling=null;
+  if(r.route){
+   const ref=r.route.shafts[1],net=T.coupling17.network(r.scan.links,ref),shaft0=r.route.shafts[0],shaft1=ref;
+   const b={config17:{mode:'mesh',group:1},route17:{...net,supports:r.scan.gears.map(g=>g.supports)},mesh17:r.scan,groups:[{wheels:[0],parts:[shaft0],J:.000001,torque:0},{wheels:[1],parts:[shaft1],J:.000002,torque:0}],wheels:[{shaft:shaft0},{shaft:shaft1}],omega:[0,0],energyLoss:0};
+   const c={structure:{active:r.model.map(()=>true),m:massModel09(r.model)}};
+   T.syncGearInertia17(c,b);T.wheelImpulse17(b,1,.00001);
+   coupling={omega:b.omega,ratio:b.omega[0]/b.omega[1],J:b.coupling17?.J,ref:net.reference};
+  }
+  return {route:r.route,links:r.scan.links.length,invalid:r.invalid,diagnostics:r.diagnostics,coupling};
+ });
+ console.log('Original LDraw gear bench',JSON.stringify(gearBench));assert.ok(gearBench.route,'Original gear pair not recognized: '+JSON.stringify(gearBench));assert.deepEqual(gearBench.invalid,[]);assert.equal(gearBench.route.stages[0].driver,8);assert.equal(gearBench.route.stages[0].driven,24);assert.ok(Math.abs(gearBench.coupling.ratio+3)<1e-8);assert.ok(gearBench.coupling.J>0);
+
+ const remaining=await page.evaluate(async()=>{
+  const T=window.brickRaceTest;
+  const diff=await T.loadDiffBench17(),shock=await T.loadShockBench17();
+  let diffTest=null,shockTest=null;
+  if(diff.model){
+   const d=diff.differential,active=diff.model.map(()=>true),wheels=diff.wheels;
+   const powered=drive17.advance({omega:[10,30],inertia:[1e-6,1e-6],indices:d.groups,throttle:.4,profile:'small',gear:'direct',remaining:100,dt:1/480});
+   active[d.id]=false;
+   diffTest={carrier:differential17.state(10,30).carrier,split:powered.omega.map((v,i)=>v-[10,30][i]),disconnected:!differential17.active(d,active,wheels)};
+  }
+  if(shock.model){
+   const s=shock.shock,p=shock.profile,active=shock.model.map(()=>true);active[s.id]=false;
+   const q=suspension17.deflection(p,0,.2,1/480);
+   shockTest={compression:q.compression,ratio:p.ratio,shorter:shock.pose.length<s.length,disconnected:!systems17.intact(s,active)};
+  }
+  return {diff,shock,diffTest,shockTest};
+ });
+ console.log('Original differential bench '+JSON.stringify(remaining.diff));
+ console.log('Original shock bench '+JSON.stringify(remaining.shock));
+ console.log('Original mechanism force tests '+JSON.stringify({diff:remaining.diffTest,shock:remaining.shockTest}));
+ assert.ok(remaining.diff.model,'No valid original differential assembly: '+JSON.stringify(remaining.diff));assert.deepEqual(remaining.diff.invalid,[]);
+ assert.equal(remaining.diffTest.carrier,20);assert.ok(Math.abs(remaining.diffTest.split[0]-remaining.diffTest.split[1])<1e-8);assert.ok(remaining.diffTest.disconnected);
+ assert.ok(remaining.shock.model,'No valid original shock assembly: '+JSON.stringify(remaining.shock));assert.deepEqual(remaining.shock.invalid,[]);assert.ok(remaining.shockTest.compression>0&&remaining.shockTest.shorter&&remaining.shockTest.disconnected);
+
+
+ const wiring=await page.evaluate(async()=>{
+  await registerOriginalParts17(['58119','58120','58118']);
+  const a=[{type:'ld:58119',x:2,y:2,z:2,r:0,c:'#777777'},{type:'ld:58120',x:17,y:2,z:2,r:0,c:'#777777'},{type:'ld:58118',x:2,y:10,z:2,r:0,c:'#777777'}];
+  const parts=electricParts17(a),c=electric17.choose(parts,{battery:0,motor:1,cable:2,reverse:true});
+  return {c,parts:parts.map(p=>({name:p.name,role:p.role})),live:electric17.active(c,[true,true,true]),broken:electric17.active(c,[true,true,false])};
+ });
+ console.log('Original electrical parts '+JSON.stringify(wiring));assert.ok(wiring.c.ok&&wiring.live&&!wiring.broken&&wiring.c.polarity===-1);
+
+
+ const steeringBench=await page.evaluate(async()=>{
+  const T=window.brickRaceTest,r=await T.loadSteeringBench17();
+  if(!r.model)return r;
+  const s=r.link,q=r.pose,a=r.model.map(()=>true);a[s.rod]=false;
+  return {...r,constantLength:Math.abs(Math.hypot(q.A[0]-q.B[0],q.A[1]-q.B[1])-s.length)<1e-8,disconnected:!steering17.active(s,a,r.wheels)};
+ });
+ console.log('Original steering bench '+JSON.stringify(steeringBench));
+ assert.ok(steeringBench.model,'No valid original steering assembly: '+JSON.stringify(steeringBench));assert.deepEqual(steeringBench.invalid,[]);assert.ok(steeringBench.constantLength&&steeringBench.disconnected);
+
+
+ const motorBench=await page.evaluate(async()=>{
+  const r=await window.brickRaceTest.loadMotorBench17();if(!r.model)return r;
+  const active=r.model.map(()=>true);active[r.mount.id]=false;
+  return {...r,disconnected:!mount17.active(r.mount,active)};
+ });
+ console.log('Original motor bench '+JSON.stringify(motorBench));assert.ok(motorBench.model,'No valid original motor mount: '+JSON.stringify(motorBench));assert.deepEqual(motorBench.invalid,[]);assert.ok(motorBench.disconnected);
+
+ assert.deepEqual(errors,[]);
+ console.log('Browser integration passed');
+}finally{await browser?.close();server.kill();}
