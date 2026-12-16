@@ -743,10 +743,32 @@ async function loadShockBench17(){
 
 
 function fitPin17(id,first,second,axis,pointA,pointB,kindA='round',kindB='round'){
- const mid=mul(add(pointA,pointB),.5);
- const filter=q=>q.gender==='M'&&q.type==='SNAP_CYL';
- for(let d=-.002;d<=.00200001;d+=.0005)for(const p of placePort17(id,add(mid,mul(axis,d)),axis,filter)){
-  if(socket12(p,first,kindA)&&socket12(p,second,kindB)&&!collision(p,first)&&!collision(p,second))return p;
+ const mid=mul(add(pointA,pointB),.5),filter=q=>q.gender==='M'&&q.type==='SNAP_CYL',seen=new Set();
+ const targets=[[first,pointA,kindA],[second,pointB,kindB]];
+ for(const partId of [id,...(id==='43093'?['3749']:[])]){
+  for(const base of placePort17(partId,mid,axis,filter)){
+   const offsets=new Set([0]);
+   for(const p of shWorld(base).filter(filter))for(const [body,point,kind] of targets){
+    for(const q of shWorld(body)){
+     if(q.gender!=='F'||q.type!=='SNAP_CYL'||Math.abs(dot(q.axis,axis))<.999)continue;
+     if(Math.hypot(...sub(point17(q),point))>.001)continue;
+     const sg=dot(p.axis,q.axis)>0?1:-1,d=dot(sub(shPhysical(q.p),shPhysical(p.p)),p.axis);
+     for(const a of shSections(p))for(const b of shSections(q)){
+      if(kind==='keyed'&&(a.k!=='A'||b.k!=='A'))continue;
+      if(kind==='round'&&b.k!=='R')continue;
+      if(Math.abs(a.r-b.r)>.35)continue;
+      for(const u of [a.a,a.b,(a.a+a.b)/2])for(const v of [b.a,b.b,(b.a+b.b)/2])
+       offsets.add((d+sg*v-u)*dot(p.axis,axis)*.0004);
+     }
+    }
+   }
+   for(const d of offsets){
+    const shift=mul(axis,d),p={...base,x:base.x+shift[0]/S09[0],y:base.y+shift[1]/S09[1],z:base.z+shift[2]/S09[2]};
+    const key=[p.type,p.r,p.tilt,p.x.toFixed(7),p.y.toFixed(7),p.z.toFixed(7)].join('|');
+    if(seen.has(key))continue;seen.add(key);
+    if(socket12(p,first,kindA)&&socket12(p,second,kindB)&&!collision(p,first)&&!collision(p,second))return p;
+   }
+  }
  }
  return null;
 }
@@ -779,7 +801,7 @@ function directPivotMount17(hub){
  return null;
 }
 async function loadSteeringBench17(){
- await registerOriginalParts17(['4261','32316','3700','32524','43093','3705','3482','3483']);
+ await registerOriginalParts17(['4261','32316','3700','32524','43093','3749','3705','3482','3483']);
  const base={type:'ld:4261',x:10,y:6,z:10,r:0,c:'#868e98'};
  // Find the installed orientation using the original connector profiles,
  // rather than assuming the catalogue's default orientation is upright.
@@ -995,6 +1017,16 @@ function integratedSeatCollision17(a,b){
  }
  return null;
 }
+// Mixed axle/pin connectors are slim fasteners just like plain pins.
+const axialPrev17=shAxialAllowance;
+shAxialAllowance=function(a,b){
+ if(axialPrev17(a,b))return true;
+ for(const [pin,body] of [[a,b],[b,a]]){
+  if(!['ld:43093','ld:3749'].includes(pin.type)||['ld:43093','ld:3749'].includes(body.type))continue;
+  if(shWorld(pin).some(p=>shWorld(body).some(q=>shFit(p,q))))return true;
+ }
+ return false;
+};
 const collisionPrev17=collision;collision=function(a,b){
  if(meshingParts17(a,b))return false;
  if(!collisionPrev17(a,b))return false;
