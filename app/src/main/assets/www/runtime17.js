@@ -581,7 +581,7 @@ function jointCandidates17(a,i,j,pins){
 function scanRackLink17(a,b){
  const names=a.map(p=>byId[p.type]?.name||''),pins=steeringPins17(names),hubs=steeringHubs17(names),rods=steeringRods17(names),racks=names.map((n,i)=>/\b(?:gear rack|steering rack)\b/i.test(n)?i:-1).filter(i=>i>=0);
  if(!racks.length||!hubs.length||rods.length<2)return [];
- const zmax=Math.max(...b.wheels.map(w=>w.local[2])),zmin=Math.min(...b.wheels.map(w=>w.local[2])),front=b.wheels.map((w,i)=>({w,i})).filter(({w,i})=>!w.legacy&&!w.disabled15&&w.local[2]>zmax-(zmax-zmin)*.25&&b.groups.some(g=>g.wheels.length===1&&g.wheels[0]===i)).sort((x,y)=>x.w.local[0]-y.w.local[0]);
+ const zmax=Math.max(...b.wheels.map(w=>w.local[2])),zmin=Math.min(...b.wheels.map(w=>w.local[2])),front=b.wheels.map((w,i)=>({w,i})).filter(({w,i})=>!w.legacy&&!w.disabled15&&(zmax-zmin<.002||w.local[2]>zmax-(zmax-zmin)*.25)&&b.groups.some(g=>g.wheels.length===1&&g.wheels[0]===i)).sort((x,y)=>x.w.local[0]-y.w.local[0]);
  if(front.length!==2)return [];
  const sides=front.map(({w,i})=>{
   const out=[];
