@@ -735,19 +735,34 @@ function fitPin17(id,first,second,axis,pointA,pointB,kindA='round',kindB='round'
 }
 function directPivotMount17(hub){
  const pivots=shWorld(hub).filter(q=>q.gender==='M'&&q.type==='SNAP_CYL'&&Math.abs(q.axis[1])>.999&&q.sections.some(s=>s[0]==='R'&&Math.abs(s[1]-6)<.2));
- // Shadow port origins are not necessarily at the upper face. Search both
- // sides, including coincident origins; keep the original fit/collision gates.
- const offsets=[0];for(let n=1;n<=32;n++)offsets.push(n*.0005,-n*.0005);
+ // Derive exact seating offsets from the original profile section boundaries.
+ // Half-millimetre stepping misses the 0.4 mm LDraw section increments.
+ const candidates=[];
  for(const q of pivots){
   const p=point17(q);
-  for(const dy of offsets)for(const mount of placePort17('32316',add(p,[0,dy,0]),[0,1,0],roundPort17)){
-   if(verticalDirect17([hub,mount],0,1).length&&!collision(hub,mount))return mount;
+  for(const id of ['32316','3700']){
+   for(const base of placePort17(id,p,[0,1,0],roundPort17)){
+    for(const f of shWorld(base).filter(roundPort17)){
+     if(Math.hypot((f.p[0]-q.p[0])*S09[0],(f.p[2]-q.p[2])*S09[2])>1e-6)continue;
+     const sg=dot(q.axis,f.axis)>0?1:-1;
+     const offsets=new Set([0]);
+     for(const m of shSections(q))for(const n of shSections(f))
+      for(const u of [m.a,m.b,(m.a+m.b)/2])for(const v of [n.a,n.b,(n.a+n.b)/2])
+       offsets.add(u-sg*v);
+     for(const d of offsets){
+      const target=add(p,mul(q.axis,d*.0004)),dy=(target[1]-point17(f)[1])/S09[1];
+      const mount={...base,y:base.y+dy};
+      if(verticalDirect17([hub,mount],0,1).length)candidates.push(mount);
+     }
+    }
+   }
   }
  }
+ for(const mount of candidates)if(!collision(hub,mount))return mount;
  return null;
 }
 async function loadSteeringBench17(){
- await registerOriginalParts17(['4261','32316','32524','43093','3705','3482','3483']);
+ await registerOriginalParts17(['4261','32316','3700','32524','43093','3705','3482','3483']);
  const base={type:'ld:4261',x:10,y:6,z:10,r:0,c:'#868e98'};
  // Find the installed orientation using the original connector profiles,
  // rather than assuming the catalogue's default orientation is upright.
