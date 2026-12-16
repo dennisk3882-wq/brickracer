@@ -228,10 +228,27 @@ function steeringHubs17(names){return names.map((n,i)=>/\b(?:steering (?:arm|hub
 function steeringRods17(names){return names.map((n,i)=>/\b(?:steering (?:link|rod|arm)|tie rod|track rod|link\s+\d+L|Technic Beam\s+\d+\s*·)\b/i.test(n)||/^Technic Beam\s+\d+\s*·/i.test(n)?i:-1).filter(i=>i>=0);}
 function steeringPins17(names){return names.map((n,i)=>/^Technic (?:Axle )?Pin\b/i.test(n)?i:-1).filter(i=>i>=0);}
 function verticalRound17(a,p,j){const s=socket12(a[p],a[j],'round');return s&&Math.abs(s.axis[1])>.999?s:null;}
+// Integrated split pins need a bounded elastic seating allowance.
+// Only the flexible lip is permitted to compress, not the rigid shaft.
+function integratedPivotFit17(m,f){
+ if(m.gender!=='M'||f.gender!=='F'||m.type!=='SNAP_CYL'||f.type!=='SNAP_CYL'||!shMatch(m,f))return false;
+ if(!m.sections.some(s=>s[0]==='_L')||!m.sections.some(s=>s[0]==='R'&&Math.abs(s[1]-6)<.2))return false;
+ const d=dot(sub(shPhysical(f.p),shPhysical(m.p)),m.axis),sg=dot(m.axis,f.axis)>0?1:-1;
+ let rigid=0,bad=0;
+ for(const a of shSections(m))for(const b of shSections(f)){
+  const lo=Math.max(a.a,Math.min(d+sg*b.a,d+sg*b.b)),hi=Math.min(a.b,Math.max(d+sg*b.a,d+sg*b.b)),l=hi-lo;
+  if(l<=.01)continue;
+  if(b.k!=='R'){bad+=l;continue;}
+  if(a.k==='R'&&a.r<=b.r+.18){if(Math.abs(a.r-b.r)<.3)rigid+=l;}
+  else if(a.k==='_L'&&a.r<=b.r+.6){}
+  else bad+=l;
+ }
+ return rigid>=6&&bad<.25;
+}
 function verticalDirect17(a,i,j){
  const out=[];
  for(const p of shWorld(a[i]))for(const q of shWorld(a[j])){
-  if(p.gender==='M'&&p.type==='SNAP_CYL'&&p.sections.some(s=>s[0]==='R'&&Math.abs(s[1]-6)<.2)&&Math.abs(p.axis[1])>.999&&shFit(p,q))out.push(point17(p));
+  if(p.gender==='M'&&p.type==='SNAP_CYL'&&p.sections.some(s=>s[0]==='R'&&Math.abs(s[1]-6)<.2)&&Math.abs(p.axis[1])>.999&&(shFit(p,q)||integratedPivotFit17(p,q)))out.push(point17(p));
  }
  return out;
 }
@@ -952,6 +969,36 @@ Object.assign(window.brickRaceTest,{resetRace,stepSpatial14,loadOriginalStarter1
 refresh17();
 
 $('axStarter12').onclick=()=>useOriginalStarter17(2,'3483');$('axStarter612').onclick=()=>useOriginalStarter17(3,'3483');$('axLarge12').onclick=()=>useOriginalStarter17(2,'44799');
-const collisionPrev17=collision;collision=function(a,b){if(meshingParts17(a,b))return false;return collisionPrev17(a,b);};
+// Test only geometry outside the actual flexible pin seating cylinder.
+// Other body intersections remain subject to the existing mesh tests.
+function integratedSeatCollision17(a,b){
+ for(const [hub,bearing] of [[a,b],[b,a]]){
+  if(hub.type!=='ld:4261'||!['ld:32316','ld:3700'].includes(bearing.type))continue;
+  for(const p of shWorld(hub))for(const q of shWorld(bearing)){
+   if(!integratedPivotFit17(p,q))continue;
+   const P=shPhysical(p.p),u=p.axis;
+   const inSeat=t=>t.p.every(v=>{
+    const d=sub(shPhysical(v),P),h=dot(d,u);
+    return h>=-.05&&h<=p.length+.05&&Math.hypot(...sub(d,mul(u,h)))<=6.65;
+   });
+   const A=meshTree(hub),B=meshTree(bearing);
+   if(!A||!B)continue;
+   const keep=[];function collect(n){if(n.ts){for(const t of n.ts)if(!inSeat(t))keep.push(t);}else{collect(n.left);collect(n.right);}}
+   collect(A);
+   if(!keep.length)continue;
+   const T=treeFor(keep);
+   // Do not run solid containment on the deliberately open clipped mesh.
+   // Check remaining surface crossings and remaining hub samples against
+   // the intact bearing instead.
+   if(!treeCross(T,B)&&!samplesInside(T,B))return false;
+  }
+ }
+ return null;
+}
+const collisionPrev17=collision;collision=function(a,b){
+ if(meshingParts17(a,b))return false;
+ if(!collisionPrev17(a,b))return false;
+ return integratedSeatCollision17(a,b)!==false;
+};
 const packPrev17=ldPack;ldPack=function(a){return attachMechanics17(packPrev17(a),a);};
 const parsePrev17=parseModel;parseModel=function(data){const a=parsePrev17(data);acceptMechanics17(data,a);return a;};
