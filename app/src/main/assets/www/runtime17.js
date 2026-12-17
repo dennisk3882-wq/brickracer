@@ -578,8 +578,65 @@ function jointCandidates17(a,i,j,pins){
  for(const pin of pins){if(pin===i||pin===j)continue;const p=socket12(a[pin],a[i],'round'),q=socket12(a[pin],a[j],'round');if(p&&q&&Math.abs(p.axis[1])>.999&&Math.abs(q.axis[1])>.999)out.push({point:p.point.map((v,k)=>v*S09[k]),parts:[i,j,pin]});}
  return [...new Map(out.map(p=>[p.point.map(v=>Math.round(v*100000)).join(','),p])).values()];
 }
+// A guide must supply a compatible original linear seating profile, not merely be nearby.
+function rackGuide17(rack,guide){
+ const name=byId[guide.type]?.name||'';
+ if(!/steering gear holder|rack.*housing|rack guide/i.test(name))return false;
+ for(const p of shWorld(rack))for(const q of shWorld(guide)){
+  if(!p.group||p.group!==q.group||p.gender===q.gender||
+     !/^(?:techGearRack|steerHold1)$/i.test(p.group)||Math.abs(dot(p.axis,q.axis))<.999||
+     Math.abs(p.axis[0])<.999)continue;
+  const d=sub(shPhysical(p.p),shPhysical(q.p)),u=p.axis;
+  if(Math.hypot(...sub(d,mul(u,dot(d,u))))>.3)continue;
+  if(shFit(p,q)||shFit(q,p)||shMatch(p,q)||shMatch(q,p))return true;
+ }
+ return false;
+}
+function rackTravelLimits17(rig){
+ const end=sign=>{let lo=0,hi=rig.maxTravel;
+  // Follow the neutral branch continuously; stop at the first infeasible pose.
+  for(let i=1;i<=32;i++){const t=rig.maxTravel*i/32;if(!rackLink17.solve(rig,sign*t)){hi=t;lo=rig.maxTravel*(i-1)/32;break;}lo=t;}
+  if(lo===rig.maxTravel)return sign*lo;
+  for(let i=0;i<24;i++){const m=(lo+hi)/2;if(rackLink17.solve(rig,sign*m))lo=m;else hi=m;}
+  return sign*Math.max(0,lo-.00001);
+ };
+ const min=end(-1),max=end(1);return min<-.0001&&max>.0001?{min,max}:null;
+}
+async function loadRackGuideBench17(){
+ await registerOriginalParts17(['18942','18940','2790a','2791a','3647','3705','3700']);
+ const counters={guides:0,gears:0,shafts:0,supports:0};
+ for(const [rackId,guideId] of [['18942','18940'],['2790a','2791a']]){
+  for(let tilt=0;tilt<6;tilt++)for(let r=0;r<4;r++){
+   const rack={type:'ld:'+rackId,x:16,y:8,z:12,r,tilt,c:'#e0bd53'},center=worldPartCenter17(rack),type=byId[rack.type];
+   const port=shWorld(rack).find(p=>/^(techGearRack|steerHold1)$/i.test(p.group||'')&&Math.abs(p.axis[0])>.999);
+   if(!port)continue;
+   const spans=localBounds12(type).span,ws=[0,1,2].map(k=>spans.reduce((sum,v,j)=>sum+Math.abs(orientationVector(rack,[0,1,2].map(q=>q===j?1:0))[k])*v,0));
+   if(ws[0]<ws[2]||ws[0]<.016)continue;
+   const guides=placePort17(guideId,point17(port),[1,0,0],q=>q.group===port.group&&q.gender!==port.gender);
+   for(const guide of guides){
+    if(!rackGuide17(rack,guide)||collision(rack,guide))continue;counters.guides++;
+    // Test the actual 8-tooth pinion with the original 1 mm pitch estimate.
+    for(const dir of [Math.sign(orientationVector(rack,[0,1,0])[1])]){if(!dir)continue;
+     const P=[center[0],center[1]+dir*(ws[1]/2-.001+.004),center[2]];
+     for(const gear of placeCenter17('3647',P,[0,0,1],p=>p.gender==='F'&&p.sections.some(v=>v[0]==='A'))){
+      const shape=gearGeometry17(gear);if(!shape||!systems17.rackMatch({rack:0,pinion:2,axis:shape.axis,center:shape.center,pitchLine:[center[0],P[1]-dir*.004,center[2]],teeth:shape.teeth})||collision(gear,guide))continue;counters.gears++;
+      for(const axle of placePort17('3705',add(P,[0,0,.008]),[0,0,1],axlePort17)){
+       if(!socket12(axle,gear,'keyed')||collision(axle,gear)||collision(axle,guide)||collision(axle,rack))continue;counters.shafts++;
+       for(const off of [.012,-.012])for(const support of placePort17('3700',add(P,[0,0,off]),[0,0,1],roundPort17)){
+        if(!socket12(axle,support,'round')||[guide,gear,axle,rack].some(q=>collision(support,q)))continue;
+        counters.supports++;const model=[rack,guide,gear,axle,support],invalid=fixtureValid17(model);
+        if(!invalid.length)return {model,counters,invalid,pitch:shape.teeth*.0005};
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+ return {model:null,counters,profiles:['18942','18940','2790a','2791a'].map(id=>({id,ports:shWorld({type:'ld:'+id,x:0,y:0,z:0,r:0,c:'#777777'}),bounds:localBounds12(byId['ld:'+id])}))};
+}
 function scanRackLink17(a,b){
- const names=a.map(p=>byId[p.type]?.name||''),pins=steeringPins17(names),hubs=steeringHubs17(names),rods=steeringRods17(names),racks=names.map((n,i)=>/\b(?:gear rack|steering rack)\b/i.test(n)?i:-1).filter(i=>i>=0);
+ const names=a.map(p=>byId[p.type]?.name||''),pins=steeringPins17(names),hubs=steeringHubs17(names),rods=steeringRods17(names),racks=names.map((n,i)=>/\b(?:gear rack|steering rack)\b/i.test(n)&&!/housing|holder|guide/i.test(n)?i:-1).filter(i=>i>=0);
  if(!racks.length||!hubs.length||rods.length<2)return [];
  const zmax=Math.max(...b.wheels.map(w=>w.local[2])),zmin=Math.min(...b.wheels.map(w=>w.local[2])),front=b.wheels.map((w,i)=>({w,i})).filter(({w,i})=>!w.legacy&&!w.disabled15&&(zmax-zmin<.002||w.local[2]>zmax-(zmax-zmin)*.25)&&b.groups.some(g=>g.wheels.length===1&&g.wheels[0]===i)).sort((x,y)=>x.w.local[0]-y.w.local[0]);
  if(front.length!==2)return [];
@@ -601,16 +658,17 @@ function scanRackLink17(a,b){
   const spans=localBounds12(t).span,worldSpans=[0,1,2].map(k=>spans.reduce((sum,v,j)=>sum+Math.abs(orientationVector(a[rack],[0,1,2].map(q=>q===j?1:0))[k])*v,0));
   if(worldSpans[0]<.016||worldSpans[0]<worldSpans[2])continue;
   // A holder is necessary; a geometrical sliding/clearance envelope is still an estimate.
-  const guides=a.map((p,i)=>i!==rack&&/steering gear holder|rack housing|rack guide/i.test(names[i])&&worldPartCenter17(p)&&Math.hypot(...sub(worldPartCenter17(p),center))<.025?i:-1).filter(i=>i>=0);
+  const guides=a.map((p,i)=>i!==rack&&rackGuide17(a[rack],p)?i:-1).filter(i=>i>=0);
   if(!guides.length)continue;
   for(const g of b.mesh17.gears){
    if(Math.abs(g.axis[2])<.999||Math.abs(g.center[0]-center[0])>worldSpans[0]/2-.003)continue;
-   const line=[center[0],center[1]+Math.sign(g.center[1]-center[1])*(worldSpans[1]/2-.001),center[2]];
+   const toothUp=orientationVector(a[rack],[0,1,0]);if(Math.abs(toothUp[1])<.999||Math.sign(g.center[1]-center[1])!==Math.sign(toothUp[1]))continue;
+   const line=[center[0],center[1]+Math.sign(toothUp[1])*(worldSpans[1]/2-.001),center[2]];
    const p=systems17.rackMatch({rack,pinion:g.id,axis:g.axis,center:g.center,pitchLine:line,teeth:g.teeth});if(!p)continue;
    const ends=sides.map(list=>list.flatMap(s=>jointCandidates17(a,s.rod,rack,pins).filter(q=>!q.parts.some(id=>s.parts.includes(id)&&id!==s.rod)).map(q=>({...s,end:q.point,parts:[...s.parts,...q.parts]}))));
    for(const l of ends[0])for(const r of ends[1]){
     const rig=rackLink17.validate({left:l,right:r,rack,pinion:g.id,shaft:g.shaft,axis:p.axis,center:p.center,radius:p.r,sign:p.sign,maxTravel:Math.min(.009,worldSpans[0]/2-Math.abs(g.center[0]-center[0])-.002),parts:[rack,g.id,g.shaft,...g.supports,...guides,...l.parts,...r.parts]});
-    if(rig&&rackLink17.solve(rig,0))found.push(rig);
+    if(rig&&rackLink17.solve(rig,0)){const travel=rackTravelLimits17(rig);if(travel)found.push({...rig,travel});}
    }
   }
  }
@@ -621,7 +679,7 @@ function rackRigPoint17(c,b,f,p){
  if(f.part10===rig.rack)return add(p,[q.travel,0,0]);
  if(f.part10===rig.pinion||f.part10===rig.shaft)return transmission17.rotate(p,sub(rig.center,b.origin),rig.axis,q.travel/(rig.radius*rig.sign));
  for(const [side,pose] of [[rig.left,q.left],[rig.right,q.right]]){
-  if(f.part10===side.hub)return transmission17.rotate(p,sub(side.pivot,b.origin),[0,1,0],pose.angle);
+  if(f.part10===side.hub||f.part10===side.tipPin)return transmission17.rotate(p,sub(side.pivot,b.origin),[0,1,0],pose.angle);
   if(f.part10===side.rod)return add(transmission17.rotate(p,sub(side.end,b.origin),[0,1,0],pose.rodAngle),[q.travel,0,0]);
  }
  return null;
@@ -892,29 +950,39 @@ function ringGeometry17(p,axis){
 function scanDogbox17(a,b){
  const cfg=b.config17,g=b.groups[cfg.group],w=g&&b.wheels[g.wheels[0]],output=w?.shaft,input=cfg.input;
  if(!w||w.fixed||w.legacy||w.disabled15||!Number.isInteger(output)||!a[input]||input===output||!a[output])return [];
- // This two-shaft implementation supports a single driven output group. Other driven groups are rejected.
  if(b.groups.some((g,i)=>i!==cfg.group&&g.wheels.some(j=>b.wheels[j].shaft===input)))return [];
- const kinds=a.map(p=>dogbox17.identify(byId[p.type]?.name)),loose=[],fixed=b.mesh17.gears.filter(g=>g.shaft===input);
- const shaftPorts=shaftPort12(a[output]);if(!shaftPorts.length)return [];
- const axis=norm(shaftPorts[0].axis);
- for(let i=0;i<a.length;i++){
-  const q=gearGeometry17(a[i],true);
-  if(!q||!socket12(a[output],a[i],'round')||socket12(a[output],a[i],'keyed'))continue;
-  const others=a.some((p,j)=>j!==output&&j!==i&&/^Technic Axle\s+\d+\b/i.test(byId[p.type]?.name||'')&&socket12(p,a[i],'round'));
-  if(!others)loose.push({...q,id:i,shaft:output});
- }
- if(loose.length!==2||fixed.length<2)return [];
- const pairs=[];
- for(const driven of loose){const f=fixed.filter(driver=>mesh17.mesh(driver,driven));if(f.length!==1)return [];pairs.push({driver:f[0],driven});}
- const result=[];
- for(let ring=0;ring<a.length;ring++)if(kinds[ring]==='ring'){
-  const r=ringGeometry17(a[ring],axis);if(!r)continue;
-  for(let sleeve=0;sleeve<a.length;sleeve++)if(kinds[sleeve]==='sleeve'&&socket12(a[output],a[sleeve],'keyed')){
-   const s=ringGeometry17(a[sleeve],axis);
-   if(!s||!connection(a[ring],a[sleeve]))continue;
-   for(let fork=0;fork<a.length;fork++)if(kinds[fork]==='fork'&&connection(a[fork],a[ring])){
-    const supports=pairs.flatMap(p=>p.driver.supports||[]),rig=dogbox17.validate({input,output,ring:{...r,id:ring},sleeve:{...s,id:sleeve},pairs,fork,parts:[input,output,ring,sleeve,fork,...pairs.flatMap(p=>[p.driver.id,p.driven.id]),...supports,...w.supports]});
-    if(rig)result.push(rig);
+ const kinds=a.map(p=>dogbox17.identify(byId[p.type]?.name)),fixed=b.mesh17.gears.filter(g=>g.shaft===input);
+ const shaftPorts=shaftPort12(a[output]);if(!shaftPorts.length||fixed.length<2)return [];
+ const axis=norm(shaftPorts[0].axis),result=[];
+ // A physical ridged joiner may connect two short output axles, rather than one axle passing through its solid middle.
+ for(let sleeve=0;sleeve<a.length;sleeve++)if(kinds[sleeve]==='sleeve'&&socket12(a[output],a[sleeve],'keyed')){
+  const s=ringGeometry17(a[sleeve],axis);if(!s||collision(a[output],a[sleeve]))continue;
+  const shafts=[output];
+  for(let j=0;j<a.length;j++){
+   if(j===output||j===input||!/^Technic Axle\s+\d+\b/i.test(byId[a[j].type]?.name||'')||!socket12(a[j],a[sleeve],'keyed')||collision(a[j],a[sleeve])||collision(a[j],a[output]))continue;
+   if(b.groups.some((g,k)=>k!==cfg.group&&g.wheels.some(i=>b.wheels[i].shaft===j)))continue;
+   const C=worldPartCenter17(a[j]),D=worldPartCenter17(a[output]);
+   if(!C||!D||dot(sub(C,s.center),axis)*dot(sub(D,s.center),axis)>=0)continue;
+   if(Math.hypot(...sub(sub(C,s.center),mul(axis,dot(sub(C,s.center),axis))))>.0004)continue;
+   shafts.push(j);
+  }
+  if(shafts.length>2)continue;
+  const loose=[];
+  for(let i=0;i<a.length;i++){
+   const q=gearGeometry17(a[i],true);if(!q)continue;
+   const fits=shafts.filter(j=>socket12(a[j],a[i],'round')&&!socket12(a[j],a[i],'keyed')&&!collision(a[j],a[i]));
+   const other=a.some((p,j)=>!shafts.includes(j)&&j!==i&&/^Technic Axle\s+\d+\b/i.test(byId[p.type]?.name||'')&&socket12(p,a[i],'round'));
+   if(fits.length===1&&!other)loose.push({...q,id:i,shaft:output,actualShaft:fits[0]});
+  }
+  if(loose.length!==2)continue;
+  const pairs=loose.map(driven=>({driven,drivers:fixed.filter(driver=>mesh17.mesh(driver,driven))}));
+  if(pairs.some(p=>p.drivers.length!==1))continue;
+  const matched=pairs.map(p=>({driver:p.drivers[0],driven:p.driven}));
+  for(let ring=0;ring<a.length;ring++)if(kinds[ring]==='ring'){
+   const r=ringGeometry17(a[ring],axis);if(!r||!connection(a[ring],a[sleeve])||collision(a[ring],a[sleeve]))continue;
+   for(let fork=0;fork<a.length;fork++)if(kinds[fork]==='fork'&&connection(a[fork],a[ring])&&!collision(a[fork],a[ring])){
+    const supports=matched.flatMap(p=>p.driver.supports||[]),rig=dogbox17.validate({input,output,ring:{...r,id:ring},sleeve:{...s,id:sleeve},pairs:matched,fork,parts:[input,...shafts,ring,sleeve,fork,...matched.flatMap(p=>[p.driver.id,p.driven.id]),...supports,...w.supports]});
+    if(rig)result.push({...rig,outputShafts:shafts});
    }
   }
  }
@@ -925,7 +993,7 @@ function dogPoint17(c,b,f,p){
  const e=dogbox17.engagement(rig,b.shift17),phase=b.dogPhase17||{input:0,loose:[0,0]},angle=b.angle[b.config17.group]||0;
  const rotate=(q,a,offset=0)=>{const axis=q.axis.map(x=>x*Math.sign(q.axis[0]));return add(transmission17.rotate(p,sub(q.center,b.origin),axis,a),mul(rig.ring.axis,offset));};
  if(f.part10===rig.ring.id)return rotate(rig.ring,angle,e.offset);
- if(f.part10===rig.sleeve.id)return rotate(rig.sleeve,angle);
+ if(f.part10===rig.sleeve.id||rig.outputShafts?.includes(f.part10))return rotate(rig.sleeve,angle);
  for(const [i,g] of [rig.low,rig.high].entries()){
   if(f.part10===g.driver.id||f.part10===rig.input)return rotate(g.driver,phase.input);
   if(f.part10===g.driven.id)return rotate(g.driven,phase.loose[i]);
@@ -978,7 +1046,7 @@ function powerStep17(c,b,h){
  b.omega=step.omega;if(b.coupling17&&indices.includes(cfg.group))setCoupledSpeed17(b,b.omega[cfg.group]);b.power17={...step,joules:p.joules+step.joules};finishDog17(b,h);
 }
 function steeringStep17(b,h){
- if(b.config17?.rack){const r=b.rackRig17,c=racers[0];if(!rackLink17.active(r,c?.structure?.active,b.wheels)){b.angles17.fill(0);b.rackPose17=null;return;}const target=clamp14(b.steer/.42,-1,1)*r.maxTravel,old=b.rackPose17?.travel||0,next=old+clamp14(target-old,-.03*h,.03*h),q=rackLink17.solve(r,next);if(q){b.rackPose17=q;b.angles17.fill(0);b.angles17[r.left.wheel]=q.left.angle;b.angles17[r.right.wheel]=q.right.angle;}return;}
+ if(b.config17?.rack){const r=b.rackRig17,c=racers[0];if(!rackLink17.active(r,c?.structure?.active,b.wheels)){b.angles17.fill(0);b.rackPose17=null;return;}const demand=clamp14(b.steer/.42,-1,1),target=demand*(demand<0?-(r.travel?.min??-r.maxTravel):(r.travel?.max??r.maxTravel)),old=b.rackPose17?.travel||0,next=old+clamp14(target-old,-.03*h,.03*h),q=rackLink17.solve(r,next);if(q){b.rackPose17=q;b.angles17.fill(0);b.angles17[r.left.wheel]=q.left.angle;b.angles17[r.right.wheel]=q.right.angle;}return;}
  if(b.config17?.linkSteer){const c=racers[0];if(!steering17.active(b.link17,c?.structure?.active,b.wheels)||(b.config17.rack&&!rackActive17(c,b))){b.angles17.fill(0);b.linkPose17=null;return;}const old=b.centerSteer17||0,next=old+clamp14(b.steer-old,-3*h,3*h),q=steering17.solve(b.link17,next);if(q){b.centerSteer17=next;b.linkPose17=q;b.angles17.fill(0);b.angles17[b.link17.left.wheel]=q.left;b.angles17[b.link17.right.wheel]=q.right;}return;}
  if(!b.config17?.ack)return;
  const old=b.centerSteer17||0;b.centerSteer17=old+clamp14(b.steer-old,-3*h,3*h);
@@ -1027,10 +1095,41 @@ shAxialAllowance=function(a,b){
  }
  return false;
 };
+function rackMesh17(a,b){
+ for(const [rack,gear] of [[a,b],[b,a]]){
+  if(!/\b(?:gear rack|steering rack)\b/i.test(byId[rack.type]?.name||'')||/housing|holder|guide/i.test(byId[rack.type]?.name||''))continue;
+  const g=gearGeometry17(gear);if(!g||Math.abs(g.axis[2])<.999)continue;
+  const center=worldPartCenter17(rack),span=localBounds12(byId[rack.type]).span;
+  if(!center)continue;
+  const ws=[0,1,2].map(k=>span.reduce((sum,v,j)=>sum+Math.abs(orientationVector(rack,[0,1,2].map(q=>q===j?1:0))[k])*v,0));
+  if(ws[0]<.016||ws[0]<ws[2]||Math.abs(g.center[0]-center[0])>ws[0]/2-.003)continue;
+  const toothUp=orientationVector(rack,[0,1,0]);if(Math.abs(toothUp[1])<.999||Math.sign(g.center[1]-center[1])!==Math.sign(toothUp[1]))continue;
+  const line=[center[0],center[1]+Math.sign(toothUp[1])*(ws[1]/2-.001),center[2]];
+  if(systems17.rackMatch({rack:0,pinion:1,axis:g.axis,center:g.center,pitchLine:line,teeth:g.teeth}))return true;
+ }
+ return false;
+}
 const collisionPrev17=collision;collision=function(a,b){
- if(meshingParts17(a,b))return false;
+ if(meshingParts17(a,b)||rackMesh17(a,b))return false;
  if(!collisionPrev17(a,b))return false;
  return integratedSeatCollision17(a,b)!==false;
 };
+function integratedJoint17(a,b){
+ for(const [hub,bearing] of [[a,b],[b,a]])if(hub.type==='ld:4261'&&['ld:32316','ld:3700'].includes(bearing.type)){
+  for(const p of shWorld(hub))for(const q of shWorld(bearing))if(integratedPivotFit17(p,q)&&!collision(hub,bearing))return p.p;
+ }
+ return null;
+}
+const kindPrev17=kind12;kind12=function(b){return dogbox17.identify(byId[b.type]?.name)==='sleeve'?'bush':kindPrev17(b);};
+const connectionPrev17=connection;connection=function(a,b){return connectionPrev17(a,b)||!!integratedJoint17(a,b);};
+const jointsPrev17=joints09;joints09=function(a){
+ const edges=jointsPrev17(a);
+ for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++){
+  if(edges.some(e=>e.i===i&&e.j===j||e.i===j&&e.j===i))continue;
+  const point=integratedJoint17(a[i],a[j]);if(point)edges.push({i,j,contacts:[{kind:'Mechanik',point,cap:5}],capacity:5});
+ }
+ return edges;
+};
+Object.assign(window.brickRaceTest,{loadRackGuideBench17,rackGuide17,rackTravelLimits17,integratedJoint17});
 const packPrev17=ldPack;ldPack=function(a){return attachMechanics17(packPrev17(a),a);};
 const parsePrev17=parseModel;parseModel=function(data){const a=parsePrev17(data);acceptMechanics17(data,a);return a;};
