@@ -629,7 +629,8 @@ async function loadRackGuideBench17(onlyRack=null){
     if(!rackGuide17(rack,guide))continue;counters.profiles++;if(collision(rack,guide)){counters.guideCollision++;continue;}counters.guides++;
     // Test the actual 8-tooth pinion with the original 1 mm pitch estimate.
     for(const dir of [Math.sign(orientationVector(rack,[0,1,0])[1])]){if(!dir)continue;
-     const P=[center[0],center[1]+dir*(ws[1]/2-.001+.004),center[2]];
+     const guideBearing=guideId==='2791a'&&shWorld(guide).find(q=>q.gender==='F'&&Math.abs(q.axis[2])>.999&&q.sections.some(v=>v[0]==='R'&&v[1]===6));
+     const P=guideBearing?point17(guideBearing):[center[0],center[1]+dir*(ws[1]/2-.001+.004),center[2]];
      for(const gear of placeCenter17('3647',P,[0,0,1],p=>p.gender==='F'&&p.sections.some(v=>v[0]==='A'))){
       const shape=gearGeometry17(gear);if(!shape||!systems17.rackMatch({rack:0,pinion:2,axis:shape.axis,center:shape.center,pitchLine:[center[0],P[1]-dir*.004,center[2]],teeth:shape.teeth})||collision(gear,guide))continue;counters.gears++;
       for(const axle of placePort17('3705',add(P,[0,0,.008]),[0,0,1],axlePort17)){
@@ -960,8 +961,8 @@ function ringGeometry17(p,axis){
  return {center,axis,width:span[i]};
 }
 async function loadDogJoinerBench17(){
- await registerOriginalParts17(['18947','18948','3705','18946','35185','4019','32270','3707','3700','4159','6641','51149']);
- const C=[.16,.09,.16],U=[1,0,0],counters={sleeves:0,ringSeat:0,axles:0,looseGears:0};let diagnostic=null;
+ await registerOriginalParts17(['18947','18948','3705','18946','35185','81346','4019','32270','3707','3700','4159','6641','51149']);
+ const C=[.16,.09,.16],U=[1,0,0],counters={sleeves:0,ringSeat:0,axles:0,looseGears:0,left:0,right:0,cross:0};let diagnostic=null;
  for(const sleeve of placeCenter17('18948',C,U,q=>q.group==='drivingRing2')){
   counters.sleeves++;
   for(const ring of placeCenter17('18947',C,U,q=>q.group==='drivingRing2')){
@@ -970,16 +971,17 @@ async function loadDogJoinerBench17(){
     const candidates=[];
     for(const offset of [.020,.021,.022,.023,.024])for(const axle of placeCenter17('3705',add(C,[sign*offset,0,0]),U,axlePort17)){
      if(!socket12(axle,sleeve,'keyed')||collision(axle,sleeve)||collision(axle,ring))continue;counters.axles++;
-     const target=add(C,[sign*.016,0,0]),id=sign<0?'18946':'35185';
+     for(const distance of [.016,.0164,.017,.018,.019,.020])for(const id of (sign<0?['18946']:['35185','81346'])){
+     const target=add(C,[sign*distance,0,0]);
      for(const gear of placeCenter17(id,target,U,q=>q.gender==='F'&&q.sections.some(v=>v[0]==='R'&&v[1]===6))){
       if(!socket12(axle,gear,'round')||socket12(axle,gear,'keyed')||[sleeve,ring,axle].some(p=>collision(gear,p)))continue;counters.looseGears++;
       candidates.push({axle,gear});
-     }
+     }}
     }
-    return candidates;
+    counters[sign<0?'left':'right']+=candidates.length;return candidates;
    });
    for(const l of sides[0])for(const r of sides[1]){
-    const model=[sleeve,ring,l.axle,l.gear,r.axle,r.gear],invalid=fixtureValid17(model);if(!invalid.length)return {model,invalid,counters};
+    counters.cross++;const model=[sleeve,ring,l.axle,l.gear,r.axle,r.gear],invalid=fixtureValid17(model);if(!invalid.length)return {model,invalid,counters};
     if(!diagnostic){const pairs=[];for(let i=0;i<model.length;i++)for(let j=i+1;j<model.length;j++)if(collision(model[i],model[j]))pairs.push([i,j]);diagnostic={invalid,pairs,model};}
    }
   }
