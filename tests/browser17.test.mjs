@@ -102,7 +102,7 @@ try{
  const steeringBench=await page.evaluate(async()=>{
   const T=window.brickRaceTest,r=await T.loadSteeringBench17();
   if(!r.model)return r;
-  const s=r.link,q=r.pose,a=r.model.map(()=>true);a[s.rod]=false;
+  const s=r.link,q=r.pose,a=r.model.map(()=>true);a[s.rod]=false;const joints=joints09(r.model);if(![s.left,s.right].every(side=>side.supports.some(k=>joints.some(e=>e.i===Math.min(k,side.hub)&&e.j===Math.max(k,side.hub)))))throw Error('Missing structural pivot load path');
   return {...r,constantLength:Math.abs(Math.hypot(q.A[0]-q.B[0],q.A[1]-q.B[1])-s.length)<1e-8,disconnected:!steering17.active(s,a,r.wheels)};
  });
  console.log('Original steering bench '+JSON.stringify(steeringBench));
@@ -127,8 +127,15 @@ try{
   $('raceBack').click();return out;
  });
  console.log('Missing geometry fail-closed in live vehicle '+JSON.stringify(missing));assert.equal(missing.dogCandidates,0);assert.equal(missing.rackCandidates,0);assert.ok(missing.energyUnchanged);assert.ok(missing.angles.every(x=>x===0));assert.ok(missing.omega.every(x=>x===0));
+ const rackGuide=await page.evaluate(async()=>window.brickRaceTest.loadRackGuideBench17());
+ console.log('Original guided pinion bench '+JSON.stringify(rackGuide));assert.ok(rackGuide.model,'No valid original rack and guide/pinion assembly: '+JSON.stringify(rackGuide.counters));assert.deepEqual(rackGuide.invalid,[]);
+ const stop=await page.evaluate(()=>{
+  const l={hub:1,rod:3,wheel:0,pivot:[-.035,0,0],tip:[-.03,0,-.012],end:[-.012,0,-.015]},r={hub:2,rod:4,wheel:1,pivot:[.035,0,0],tip:[.03,0,-.012],end:[.012,0,-.015]};
+  const rig=rackLink17.validate({left:l,right:r,maxTravel:.02,parts:[1,2,3,4,5]}),range=rackTravelLimits17(rig);return {range,valid:!!range&&!!rackLink17.solve(rig,range.min)&&!!rackLink17.solve(rig,range.max)};
+ });
+ console.log('Rack mechanical stop range '+JSON.stringify(stop));assert.ok(stop.valid);
  const profiles=await page.evaluate(async()=>{
-  const ids=['18946','35185','81346','18947','18948','6539','6641','51149','4019','32270','3707','3708','3700','6574','64781','6592','6630','87761','6610','5996','4261','32316','32524','43093'];
+  const ids=['4159','3590','18942','2790a','18946','35185','81346','18947','18948','6539','6641','51149','4019','32270','3707','3708','3700','6574','64781','6592','6630','87761','6610','5996','4261','32316','32524','43093'];
   const candidates=LD.catalog.filter(p=>/steering gear holder|rack housing|rack guide|steering rack|gear rack|with ridges for driving ring|transmission driving ring|changeover catch|gear (12|16|20) tooth.*clutch/i.test(p.name)).map(p=>({id:p.id,name:p.name}));
   const parts=[];
   for(const id of [...new Set([...ids,...candidates.filter(p=>/holder|housing|guide/i.test(p.name)).map(p=>p.id)])]){
