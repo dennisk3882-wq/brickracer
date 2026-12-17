@@ -579,16 +579,23 @@ function jointCandidates17(a,i,j,pins){
  return [...new Map(out.map(p=>[p.point.map(v=>Math.round(v*100000)).join(','),p])).values()];
 }
 // A guide must supply a compatible original linear seating profile, not merely be nearby.
+function guidePortPair17(rack,guide,p,q){
+ if(p.type!=='SNAP_CYL'||q.type!=='SNAP_CYL'||p.gender!=='M'||q.gender!=='F'||!p.slide||!q.slide||Math.abs(dot(p.axis,q.axis))<.999||Math.abs(p.axis[0])<.999)return false;
+ const group=p.group==='techGearRack'&&q.group===p.group&&p.sections.some(v=>v[0]==='S'&&v[1]===10)&&q.sections.some(v=>v[0]==='S'&&v[1]===10);
+ const legacy=rack.type==='ld:2790a'&&guide.type==='ld:2791a'&&p.sections.some(v=>v[0]==='R'&&v[1]===13)&&q.sections.some(v=>v[0]==='R'&&v[1]===13);
+ return group||legacy;
+}
 function rackGuide17(rack,guide){
  const name=byId[guide.type]?.name||'';
- if(!/steering gear holder|rack.*housing|rack guide/i.test(name))return false;
+ if(!/steering gear holder|rack.*housing|rack guide/i.test(name)||dot(orientationVector(rack,[0,1,0]),orientationVector(guide,[0,1,0]))<.999)return false;
  for(const p of shWorld(rack))for(const q of shWorld(guide)){
-  if(!p.group||p.group!==q.group||p.gender===q.gender||
-     !/^(?:techGearRack|steerHold1)$/i.test(p.group)||Math.abs(dot(p.axis,q.axis))<.999||
-     Math.abs(p.axis[0])<.999)continue;
-  const d=sub(shPhysical(p.p),shPhysical(q.p)),u=p.axis;
-  if(Math.hypot(...sub(d,mul(u,dot(d,u))))>.3)continue;
-  if(shFit(p,q)||shFit(q,p)||shMatch(p,q)||shMatch(q,p))return true;
+  if(!guidePortPair17(rack,guide,p,q))continue;
+  const d=sub(shPhysical(q.p),shPhysical(p.p)),u=p.axis,axial=dot(d,u),sg=dot(p.axis,q.axis)>0?1:-1;
+  if(Math.hypot(...sub(d,mul(u,axial)))>.3)continue;
+  for(const a of shSections(p))for(const b of shSections(q)){
+   const overlap=Math.min(a.b,Math.max(axial+sg*b.a,axial+sg*b.b))-Math.max(a.a,Math.min(axial+sg*b.a,axial+sg*b.b));
+   if(a.k===b.k&&Math.abs(a.r-b.r)<.1&&overlap>=.8*(b.b-b.a))return true;
+  }
  }
  return false;
 }
@@ -604,17 +611,21 @@ function rackTravelLimits17(rig){
 }
 async function loadRackGuideBench17(){
  await registerOriginalParts17(['18942','18940','2790a','2791a','3647','3705','3700']);
- const counters={guides:0,gears:0,shafts:0,supports:0};
+ const counters={profiles:0,guideCollision:0,guides:0,gears:0,shafts:0,supports:0};
  for(const [rackId,guideId] of [['18942','18940'],['2790a','2791a']]){
   for(let tilt=0;tilt<6;tilt++)for(let r=0;r<4;r++){
    const rack={type:'ld:'+rackId,x:16,y:8,z:12,r,tilt,c:'#e0bd53'},center=worldPartCenter17(rack),type=byId[rack.type];
-   const port=shWorld(rack).find(p=>/^(techGearRack|steerHold1)$/i.test(p.group||'')&&Math.abs(p.axis[0])>.999);
+   const port=shWorld(rack).find(p=>p.gender==='M'&&p.type==='SNAP_CYL'&&p.slide&&Math.abs(p.axis[0])>.999&&(p.group==='techGearRack'||rackId==='2790a'&&p.radius===13));
    if(!port)continue;
    const spans=localBounds12(type).span,ws=[0,1,2].map(k=>spans.reduce((sum,v,j)=>sum+Math.abs(orientationVector(rack,[0,1,2].map(q=>q===j?1:0))[k])*v,0));
    if(ws[0]<ws[2]||ws[0]<.016)continue;
-   const guides=placePort17(guideId,point17(port),[1,0,0],q=>q.group===port.group&&q.gender!==port.gender);
-   for(const guide of guides){
-    if(!rackGuide17(rack,guide)||collision(rack,guide))continue;counters.guides++;
+   const guides=placePort17(guideId,point17(port),[1,0,0],q=>q.gender==='F'&&q.slide&&(port.group?q.group===port.group:q.radius===13));
+   for(const base of guides){
+    if(dot(orientationVector(rack,[0,1,0]),orientationVector(base,[0,1,0]))<.999)continue;
+    const q=shWorld(base).find(q=>guidePortPair17(rack,base,port,q));if(!q)continue;
+    const A=shSections(port)[0],B=shSections(q)[0],sg=dot(port.axis,q.axis)>0?1:-1;
+    const delta=mul(port.axis,((A.a+A.b)/2-sg*(B.a+B.b)/2)*.0004),guide={...base,x:base.x+delta[0]/S09[0],y:base.y+delta[1]/S09[1],z:base.z+delta[2]/S09[2]};
+    if(!rackGuide17(rack,guide))continue;counters.profiles++;if(collision(rack,guide)){counters.guideCollision++;continue;}counters.guides++;
     // Test the actual 8-tooth pinion with the original 1 mm pitch estimate.
     for(const dir of [Math.sign(orientationVector(rack,[0,1,0])[1])]){if(!dir)continue;
      const P=[center[0],center[1]+dir*(ws[1]/2-.001+.004),center[2]];
