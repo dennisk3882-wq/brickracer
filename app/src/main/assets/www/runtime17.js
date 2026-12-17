@@ -1296,14 +1296,31 @@ function integratedJoint17(a,b){
 }
 const kindPrev17=kind12;kind12=function(b){return dogbox17.identify(byId[b.type]?.name)==='sleeve'?'bush':kindPrev17(b);};
 const connectionPrev17=connection;connection=function(a,b){return connectionPrev17(a,b)||forkSeat17(a,b)||!!holderAxleSeat17(a,b)||!!holderAxleSeat17(b,a)||!!integratedJoint17(a,b)||originalRingSeat17(a,b)||rackGuide17(a,b)||rackGuide17(b,a);};
+// Include designed movable seating in the connectivity graph; it is not a rigid weld.
+const componentsPrev17=components;components=function(a){
+ const groups=componentsPrev17(a);
+ for(let i=0;i<groups.length;i++)for(let j=i+1;j<groups.length;){
+  if(groups[i].some(p=>groups[j].some(q=>forkSeat17(p,q)||holderAxleSeat17(p,q)||holderAxleSeat17(q,p))))groups[i].push(...groups.splice(j,1)[0]);
+  else j++;
+ }
+ return groups;
+};
+async function loadCombinedBench17(){
+ const model=[{"type":"ld:18948","x":18.5,"y":6.634295833333333,"z":11.5,"r":1,"tilt":0,"c":"#7f8b97"},{"type":"ld:18947","x":18.5,"y":6.25,"z":11,"r":1,"tilt":0,"c":"#7f8b97"},{"type":"ld:3706","x":13.500000000000002,"y":6.75,"z":11.5,"r":0,"tilt":0,"c":"#7f8b97"},{"type":"ld:18946","x":17.5,"y":6.092916666666667,"z":10.5,"r":1,"tilt":0,"c":"#7f8b97"},{"type":"ld:3706","x":20.5,"y":6.75,"z":11.5,"r":0,"tilt":0,"c":"#7f8b97"},{"type":"ld:35185","x":21.499999999999996,"y":5.875,"z":10.5,"r":1,"tilt":0,"c":"#7f8b97"},{"type":"ld:3707","x":16,"y":6.75,"z":13.499999999999996,"r":0,"tilt":0,"c":"#7f8b97"},{"type":"ld:4019","x":17.5,"y":6.0983333333333345,"z":12.499999999999996,"r":1,"tilt":0,"c":"#7f8b97"},{"type":"ld:32270","x":21.499999999999993,"y":6.291666666666668,"z":12.999999999999996,"r":1,"tilt":0,"c":"#7f8b97"},{"type":"ld:3700","x":15.5,"y":6.416666666666668,"z":12.999999999999996,"r":1,"tilt":0,"c":"#8797a6"},{"type":"ld:3482","x":14.374999999999998,"y":6.083333333333334,"z":10.5,"r":1,"tilt":0,"c":"#7f8b97"},{"type":"ld:44799","x":14.374999999999998,"y":5.416666666666668,"z":10,"r":1,"tilt":0,"c":"#7f8b97"},{"type":"ld:3700","x":15.5,"y":6.416666666666668,"z":11,"r":1,"tilt":0,"c":"#8797a6"},{"type":"ld:4159","x":19.5,"y":6.375,"z":10.765,"r":3,"tilt":3,"c":"#777777"},{"type":"ld:2790a","x":15.5,"y":7.5,"z":17.5,"r":0,"tilt":0,"c":"#e0bd53"},{"type":"ld:2791a","x":18.5,"y":7.64712875,"z":17,"r":0,"tilt":0,"c":"#8797a6"},{"type":"ld:3647","x":18.5,"y":8.482083333333332,"z":17.5,"r":0,"tilt":0,"c":"#7f8b97"},{"type":"ld:3705","x":19,"y":8.75,"z":17,"r":1,"tilt":0,"c":"#8797a6"},{"type":"ld:3700","x":18.5,"y":8.416666666666668,"z":19,"r":0,"tilt":0,"c":"#8797a6"},{"type":"ld:4261","x":11.5,"y":6,"z":15.5,"r":0,"c":"#868e98","tilt":0},{"type":"ld:32316","x":11.5,"y":5.583333333333334,"z":15.5,"r":0,"tilt":0,"c":"#8797a6"},{"type":"ld:3705","x":8.5,"y":6.75,"z":15.5,"r":0,"tilt":0,"c":"#8797a6"},{"type":"ld:3482","x":8.625,"y":6.083333333333333,"z":14.5,"r":1,"tilt":0,"c":"#7f8b97"},{"type":"ld:44799","x":8.625,"y":5.416666666666667,"z":14,"r":1,"tilt":0,"c":"#7f8b97"},{"type":"ld:4261","x":26.5,"y":6,"z":15.5,"r":0,"c":"#868e98","tilt":0},{"type":"ld:32316","x":26.5,"y":5.583333333333334,"z":15.5,"r":0,"tilt":0,"c":"#8797a6"},{"type":"ld:3705","x":26.5,"y":6.75,"z":15.5,"r":0,"tilt":0,"c":"#8797a6"},{"type":"ld:3482","x":29.375,"y":6.083333333333333,"z":14.5,"r":1,"tilt":0,"c":"#7f8b97"},{"type":"ld:44799","x":29.374999999999996,"y":5.416666666666667,"z":14,"r":1,"tilt":0,"c":"#7f8b97"},{"type":"ld:32316","x":11.5,"y":8.125000000000002,"z":17.5,"r":1,"tilt":0,"c":"#8797a6"},{"type":"ld:43093","x":11.600000000000001,"y":7.218750000000001,"z":17.5,"r":0,"tilt":5,"c":"#8797a6"},{"type":"ld:3673","x":15.599999999999998,"y":7.187500000000001,"z":17.5,"r":0,"tilt":2,"c":"#8797a6"},{"type":"ld:32316","x":22.5,"y":8.125000000000002,"z":17.5,"r":1,"tilt":0,"c":"#8797a6"},{"type":"ld:43093","x":26.599999999999998,"y":7.218750000000001,"z":17.5,"r":0,"tilt":5,"c":"#8797a6"},{"type":"ld:3673","x":22.599999999999998,"y":7.187500000000001,"z":17.5,"r":0,"tilt":2,"c":"#8797a6"},{"type":"ld:3004","x":15.5,"y":7.416666666666668,"z":11,"r":1,"c":"#343b44"},{"type":"ld:3004","x":15.5,"y":8.416666666666668,"z":11,"r":1,"c":"#343b44"},{"type":"ld:3004","x":15.5,"y":9.416666666666668,"z":11,"r":1,"c":"#343b44"},{"type":"ld:3004","x":15.5,"y":7.416666666666668,"z":12.999999999999996,"r":1,"c":"#343b44"},{"type":"ld:3004","x":15.5,"y":8.416666666666668,"z":12.999999999999996,"r":1,"c":"#343b44"},{"type":"ld:3004","x":15.5,"y":9.416666666666668,"z":12.999999999999996,"r":1,"c":"#343b44"},{"type":"ld:3004","x":18.5,"y":9.416666666666668,"z":19,"r":0,"c":"#343b44"},{"type":"ld:3030","x":15.5,"y":10.416666666666668,"z":11,"r":1,"c":"#4d5966"}];
+ await registerOriginalParts17([...new Set(model.map(p=>p.type.slice(3)))]);
+ const invalid=fixtureValid17(model),analysis=analyze(model),m=assembly12(model);
+ const b={config17:{input:6,group:0},wheels:m.wheels.map(w=>({...w,local:w.center.slice()})),groups:m.wheels.map((w,i)=>({wheels:[i]})),mesh17:scanMesh17(model)};
+ return {model,invalid,ok:analysis.ok,issues:analysis.issues,wheels:m.wheels,dog:scanDogbox17(model,b),rack:scanRackLink17(model,b)};
+}
 const jointsPrev17=joints09;joints09=function(a){
  const edges=jointsPrev17(a);
  for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++){
   if(edges.some(e=>e.i===i&&e.j===j||e.i===j&&e.j===i))continue;
-  const point=integratedJoint17(a[i],a[j]);if(point)edges.push({i,j,contacts:[{kind:'Mechanik',point,cap:5}],capacity:5});
+  const p=a[i],q=a[j],seat=holderAxleSeat17(p,q)||holderAxleSeat17(q,p),fork=forkSeat17(p,q);
+  const point=integratedJoint17(p,q)||seat?.point||(fork?worldPartCenter17(p.type==='ld:18947'?p:q).map((v,k)=>v/S09[k]):null);if(point)edges.push({i,j,contacts:[{kind:'Mechanik',point,cap:5}],capacity:5});
  }
  return edges;
 };
-Object.assign(window.brickRaceTest,{originalRingSeat17,loadDogJoinerBench17,loadDogboxBench17,loadRackGuideBench17,loadRackLinkBench17,rackGuide17,rackTravelLimits17,integratedJoint17});
+Object.assign(window.brickRaceTest,{originalRingSeat17,loadDogJoinerBench17,loadDogboxBench17,loadRackGuideBench17,loadRackLinkBench17,loadCombinedBench17,rackGuide17,rackTravelLimits17,integratedJoint17});
 const packPrev17=ldPack;ldPack=function(a){return attachMechanics17(packPrev17(a),a);};
 const parsePrev17=parseModel;parseModel=function(data){const a=parsePrev17(data);acceptMechanics17(data,a);return a;};
