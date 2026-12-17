@@ -661,7 +661,7 @@ function placePort17(id,position,axis,filter){
 const roundPort17=q=>q.gender==='F'&&q.type==='SNAP_CYL'&&q.sections.some(s=>s[0]==='R'&&Math.abs(s[1]-6)<.2&&s[2]>=8);
 const axlePort17=q=>q.gender==='M'&&q.type==='SNAP_CYL'&&q.sections.some(s=>s[0]==='A'&&s[1]===6);
 const pinPort17=q=>q.gender==='M'&&q.type==='SNAP_CYL'&&q.sections.some(s=>s[0]==='R'&&s[1]===6&&s[2]>=8);
-const point17=q=>q.p.map((v,k)=>v*S09[k]);
+const point17=q=>(q.p??q.point).map((v,k)=>v*S09[k]);
 function fixtureValid17(a){return a.map((p,i)=>valid(p,a.slice(0,i))?-1:i).filter(i=>i>=0);}
 async function loadDiffBench17(){
  const {model,analysis}=await loadOriginalStarter17();
