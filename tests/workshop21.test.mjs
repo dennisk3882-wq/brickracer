@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {trackData,compileTrack,sample,assembly,vehicleData,terrains} from '../app/src/main/assets/www/workshop21.mjs';
+const a={length:1.6,grade:22,curve:0,bump:0,surface:'asphalt'},b={length:1.4,grade:12,curve:.12,bump:.03,surface:'sand'};
+const c=compileTrack({name:'Test',segments:[a,b]});
+test('track geometry preserves length, grade, curvature and surface',()=>{assert.equal(c.length,3);assert.equal(sample(c,0).mid,0);assert.ok(Math.abs(sample(c,3).mid-.12)<1e-8);assert.ok(sample(c,3).y<-.3);assert.equal(sample(c,2).terrain,terrains.sand);assert.ok(sample(c,2).terrain.mu<sample(c,1).terrain.mu);assert.ok(sample(c,2).terrain.rr>sample(c,1).terrain.rr);});
+test('continuous height and slope at segment joins',()=>{const l=sample(c,1.6-1e-6),r=sample(c,1.6+1e-6);assert.ok(Math.abs(l.y-r.y)<1e-5);assert.ok(Math.abs(l.dy-r.dy)<1e-5);assert.ok(Math.abs(Math.hypot(...r.normal)-1)<1e-9);});
+test('validate invalid tracks and preserve valid serialized data',()=>{assert.deepEqual(trackData(JSON.parse(JSON.stringify(c))),{name:'Test',segments:[a,b]});for(const s of [{...a,length:0},{...a,grade:99},{...a,surface:'bad'},{...a,bump:1},{...a,curve:NaN}])assert.throws(()=>trackData({name:'Test',segments:[s]}));assert.throws(()=>trackData({name:'Test',segments:Array(16).fill({...a,length:3})}));});
+test('assembly visits every part once and distinguishes disconnected components',()=>{const blocks=[0,1,2,3].map(y=>({type:'a',c:'#ff0000',x:0,y,z:0}));const p=assembly(blocks,[{i:0,j:2,contacts:[{kind:'Noppe'}]},{i:2,j:1,contacts:[{kind:'Achse'}]}]);assert.deepEqual(p.steps.map(s=>s.part),[0,2,1,3]);assert.equal(p.components,2);assert.equal(p.bom[0].count,4);assert.deepEqual(p.steps[2].links[0].kinds,['Achse']);});
+test('vehicle snapshot validates name, model count and mechanics',()=>{const d={name:'Car',description:'tag',model:{blocks:[{type:'a'}]},config:{motor:'off'}};assert.deepEqual(vehicleData(d),d);assert.throws(()=>vehicleData({...d,model:{blocks:[]}}));assert.throws(()=>vehicleData({...d,config:null}));});

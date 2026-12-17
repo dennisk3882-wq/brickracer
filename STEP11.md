@@ -1,0 +1,5 @@
+# BrickRacer — Schritt 11/12
+- Segmentbasierter Streckeneditor (Länge, Gefälle, seitliche Kurve, Rampe, drei physische Untergründe), Vorschau, Speichern, Laden, Löschen, JSON-Dateien sowie lokale Rennen mit der bestehenden 3D-Kontaktphysik. Eigene Strecken sind bewusst nicht im Online-Modus registriert.
+- Fahrzeugbibliothek mit vier Originalvorlagen, eigenen Fahrzeugen (1–250 Teile), Suche, Beschreibung, Geometrie, Materialien und Mechanikeinstellungen, persistent in IndexedDB; JSON-Import/-Export.
+- Bauanleitung aus erkannten mechanischen Verbindungen, schrittweise isometrische Bauteilgeometrie mit Highlight, Teileliste, getrennte Komponenten, JSON und eigenständige druckbare HTML-Anleitung. Einführbarkeit und reale Klemmkraft werden nicht garantiert.
+- CI: Streckenvalidierung, Kontinuität, Oberflächenphysik, Verbindungsgraph und Fahrzeugdaten; Browserintegration mit realer Geometrie, Fahrzeug-/Streckenspeicherung, physischem Streckenlauf und Reload. Bestehende Tests und signierter APK-Build bleiben Release-Gate. Physischer Android-Gerätetest nicht durch CI abgedeckt.

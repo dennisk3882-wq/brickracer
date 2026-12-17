@@ -1,0 +1,29 @@
+ // Step 11: operate the actual workshop, persist a vehicle, generate geometry, run a custom course.
+ const workshop=await page.evaluate(async()=>{
+  const T=window.brickRaceTest;
+  blocks=preset('sport');changed();$('openWorkshop21').click();
+  const id=T.saveTrack21({name:'CI-Strecke',segments:[{length:1.6,grade:24,curve:0,bump:0,surface:'asphalt'},{length:1.6,grade:18,curve:0,bump:0,surface:'sand'}]});
+  const track=structuredClone(savedTrack21[id]);$('tabVehicle21').click();
+  $('motor17').value='off';$('gear17').value='reduction';
+  const car=await T.storeVehicle21({name:'CI-Wagen',description:'Test',model:ldPack(blocks),config:settingsUI17()});
+  const expected=blocks.length;blocks=preset('six');changed();await T.loadVehicle21(car.id);
+  const loaded=blocks.length===expected&&$('gear17').value==='reduction';$('tabManual21').click();
+  const m=T.generateManual21(),n=m.plan.steps.length;
+  $('lastManual21').click();
+  const pix=$('manualPreview21').getContext('2d').getImageData(0,0,800,400).data;let colored=0;for(let i=0;i<pix.length;i+=4)if(pix[i]!==17||pix[i+1]!==28||pix[i+2]!==37)colored++;
+  const manual={steps:n,unique:new Set(m.plan.steps.map(s=>s.part)).size,parts:m.plan.bom.reduce((v,r)=>v+r.count,0),faces:m.faces.length,colored};
+  $('close21').click();$('raceOpen').click();cancelAnimationFrame(raceRAF);
+  $('raceMode19').value='time';$('mode13').value='spatial';$('course').value=id;
+  $('motor17').value='off';$('rack17').checked=false;$('linkSteer17').checked=false;$('wire17').checked=false;$('requireMount17').checked=false;$('susp17').value='off';resetRace();T.setEngine16('own');
+  const {cars,course}=T.inspect17(),c=cars[0];for(let i=0;i<600&&!c.done&&!c.fail;i++)T.spatialTick14(cars,course,1/120,0,true);
+  const race={progress:c.s,done:c.done,fail:c.fail,finite:c.spatial14?.p.every(Number.isFinite),sand:T.customSurface21(course,[0,0,2]).name,slope:track14(course,0,2).y};
+  $('raceMode19').value='online';resetRace();const onlineGuard=$('course').value==='classic';$('raceMode19').value='time';$('raceBack').click();
+  return {id,carId:car.id,expected,loaded,manual,race,onlineGuard,track};
+ });
+ console.log('Step 11 workshop '+JSON.stringify(workshop));
+ assert.ok(workshop.loaded&&workshop.manual.steps===workshop.expected&&workshop.manual.unique===workshop.expected&&workshop.manual.parts===workshop.expected&&workshop.manual.faces>0&&workshop.manual.colored>0,'Vehicle reload and visual graph assembly');
+ assert.ok(workshop.race.finite&&workshop.race.progress>.1&&workshop.race.sand==='Sand'&&workshop.race.slope<-.1,'Custom course physical drive');
+ assert.ok(workshop.onlineGuard,'Custom courses excluded from online room rules');
+ await page.reload({waitUntil:'load',timeout:120000});
+ const persisted=await page.evaluate(async ({id,carId})=>{await window.libraryReady16;const T=window.brickRaceTest;return {track:!!courses[id],vehicle:(await T.getVehicle21(carId))?.name};},workshop);
+ assert.deepEqual(persisted,{track:true,vehicle:'CI-Wagen'});
