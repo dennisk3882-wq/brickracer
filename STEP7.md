@@ -1,3 +1,20 @@
+# Schritt 7/12 – abgeschlossene Abnahme des vereinbarten Vorschauumfangs
+
+Stand: 17.12.2026. Abgenommener Code-Commit: 2f55d0c2a14f478ad60c6bf3c86a537956e3a4a4, GitHub Actions 50060973856 (success).
+
+- 307 Modulprüfungen in 13 Testsuiten erfolgreich.
+- Original-LDraw-Starter, Stirnradpfad, Motormontage, Stromkreis, Differenzial, Federbein und Lenkung: Chromium-Integrationsprüfungen erfolgreich.
+- Original-Klauengetriebe: vollständige Baugruppe erkannt, beide Übersetzungen 1:1 und 1,67:1, Neutralstellung und Abschaltung bei Teileverlust bestätigt.
+- Original-Zahnstangenlenkung: Führung, Ritzel, zwei Spurstangen und beide Radträger erkannt, Links-/Rechtsbewegung erfolgreich.
+- Gemeinsames dreirädriges Referenzfahrzeug mit 43 Originalteilen: gültiger Aufbau, Antriebskraft, Lenkung, echte Rapier-Simulationsschritte und Abschaltung bei Teileverlust im selben Modell erfolgreich.
+- APK gebaut, v2-Signatur geprüft, veröffentlicht: https://github.com/dennisk3882-wq/brickracer/releases/tag/brickracer-v0.17.17-preview-test-50060973856
+
+Der festgelegte Vorschauumfang von Schritt 7 ist abgenommen. Keine weiteren Unterpunkte hinzufügen oder Schritt 7 wieder öffnen, außer bei einer konkreten Regression oder ausdrücklich neu beauftragter Funktion. Schritt 8 wurde noch nicht begonnen.
+Abgrenzung: geometrisch-kinematische Mechanik mit geschätzten Kontakt-/Kraftparametern und speziellen Originalteil-Passprofilen, keine vollständige Zahnflanken-, Klauen- oder reale Montagezertifizierung. Die gemeinsame Referenz nutzt einen virtuellen Motor und drei Räder; das Gerät Samsung S26 Ultra wurde nicht physisch getestet.
+
+## Verlauf (historische Zwischenstände)
+Die nachfolgenden Einträge dokumentieren frühere Vorschauen; deren damalige offene Abnahmepunkte sind durch den obigen Abschlussstand überholt, soweit sie den vereinbarten Umfang betreffen.
+
 # Schritt 7 – Preview 0.17.17
 
 Unveränderte 0.16-Quelle, Rapier 0.21.0, isolierte App-ID .step7.
