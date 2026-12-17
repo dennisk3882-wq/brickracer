@@ -217,6 +217,43 @@ try{
  assert.ok(step8.uphill18.energy>0,'Uphill electric drive');
  assert.ok(step8.crash18.impact.hit&&step8.crash18.peakG>2,'Physical crash impact');
 
+ const step9=await page.evaluate(()=>{
+  const T=window.brickRaceTest;
+  blocks=preset('sport');changed();$('raceOpen').click();cancelAnimationFrame(raceRAF);
+  $('raceMode19').value='race';$('opponents19').value='2';$('difficulty19').value='expert';$('course').value='classic';$('mode13').value='spatial';resetRace();
+  $('motor17').value='off';$('gear17').value='reduction';$('driveMode17').value='shaft';$('ack17').checked=false;$('rack17').checked=false;$('linkSteer17').checked=false;$('wire17').checked=false;$('requireMount17').checked=false;$('susp17').value='off';resetRace();
+  T.setEngine16('rapier');
+  let {cars,course}=T.inspect17();const before=cars.map(c=>c.s);
+  for(let i=0;i<60;i++)T.spatialTick14(cars,course,1/120,0,true);
+  const gravity=cars.slice(1).map((c,i)=>({s:c.s-before[i+1],time:c.time,energy:c.spatial14?.power17.joules,decisions:c.ai19?.decisions,fail:c.fail,finite:c.spatial14?.p.every(Number.isFinite)}));
+  $('course').value='circuit18';resetRace();({cars,course}=T.inspect17());T.setEngine16('rapier');
+  T.setThrottle17(.1);
+  for(let i=0;i<60;i++)T.spatialTick14(cars,course,1/120,0,true);
+  const motor=cars.slice(1).map(c=>({s:c.s,time:c.time,energy:c.spatial14?.power17.joules,steer:c.ai19?.steering,drive:c.ai19?.drive,fail:c.fail,finite:c.spatial14?.p.every(Number.isFinite)}));
+  $('course').value='uphill18';resetRace();({cars,course}=T.inspect17());T.setEngine16('rapier');
+  for(let i=0;i<60;i++)T.spatialTick14(cars,course,1/120,0,true);
+  const uphill=cars.slice(1).map(c=>({s:c.s,energy:c.spatial14?.power17.joules,fail:c.fail}));
+  $('raceMode19').value='time';$('course').value='classic';resetRace();$('motor17').value='off';resetRace();T.setEngine16('own');
+  $('goRace').click();cancelAnimationFrame(raceRAF);countdown=0;
+  ({cars,course}=T.inspect17());let c=cars[0];
+  const started=running&&!!T.session19(),solo=cars.length===1;
+  for(let i=0;i<2400&&!c.done&&!c.fail;i++){T.spatialTick14(cars,course,1/120,0,true);rTime+=1/120;}
+  if(!c.done&&!c.fail)c.fail='Zeitlimit';
+  running=false;updateRaceHUD();drawRace();
+  const saved=T.history19().find(r=>r.id===T.session19()?.id),key=T.session19()?.key;
+  const timed={started,solo,done:c.done,fail:c.fail,s:c.s,time:c.time,splits:c.splits19,history:!!saved,storedRows:saved?.rows,best:T.race19.personalBest(T.history19(),key)};
+  $('raceMode19').value='race';$('course').value='crash18';resetRace();const testSolo=T.inspect17().cars.length===1;
+  $('raceBack').click();return {gravity,motor,uphill,timed,testSolo};
+ });
+ console.log('Step 9 AI and real race test '+JSON.stringify(step9));
+ assert.equal(step9.gravity.length,2);
+ assert.ok(step9.gravity.every(c=>c.energy===0&&c.decisions>0&&c.finite&&c.s>.015),'Gravity-only opponents');
+ assert.ok(step9.motor.every(c=>c.energy>0&&c.finite&&c.s>.015&&c.drive.motor==='small'),'Physical AI motor race');
+ assert.ok(step9.motor.some(c=>Math.abs(c.steer)>.002),'Circuit AI steers');
+ assert.ok(step9.uphill.every(c=>c.energy>0&&c.s>.005),'Uphill motors and climb');
+ assert.ok(step9.timed.started&&step9.timed.solo&&step9.timed.history&&step9.testSolo,'Solo mode and persistent result');
+ assert.ok(step9.timed.done&&step9.timed.splits.length===4&&step9.timed.best>0,'Complete timed gravity race '+JSON.stringify(step9.timed));
+
  assert.deepEqual(errors,[]);
  assert.ok(dogJoiner.model&&fullDog.model&&fullRack.model,'Step 7 release gate: original split output and complete rack linkage must both pass; dog='+JSON.stringify(dogJoiner.counters)+' rack='+JSON.stringify(fullRack.counters||fullRack.guide?.counters));
  console.log('Browser integration passed');
