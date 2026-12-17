@@ -581,7 +581,7 @@ function jointCandidates17(a,i,j,pins){
 // A guide must supply a compatible original linear seating profile, not merely be nearby.
 function guidePortPair17(rack,guide,p,q){
  if(p.type!=='SNAP_CYL'||q.type!=='SNAP_CYL'||p.gender!=='M'||q.gender!=='F'||!p.slide||!q.slide||Math.abs(dot(p.axis,q.axis))<.999||Math.abs(p.axis[0])<.999)return false;
- const group=p.group==='techGearRack'&&q.group===p.group&&p.sections.some(v=>v[0]==='S'&&v[1]===10)&&q.sections.some(v=>v[0]==='S'&&v[1]===10);
+ const group=rack.type==='ld:18942'&&guide.type==='ld:18940'&&p.group==='techGearRack'&&q.group===p.group&&p.sections.some(v=>v[0]==='S'&&v[1]===10)&&q.sections.some(v=>v[0]==='S'&&v[1]===10);
  const legacy=rack.type==='ld:2790a'&&guide.type==='ld:2791a'&&p.sections.some(v=>v[0]==='R'&&v[1]===13)&&q.sections.some(v=>v[0]==='R'&&v[1]===13);
  return group||legacy;
 }
@@ -594,7 +594,7 @@ function rackGuide17(rack,guide){
   if(Math.hypot(...sub(d,mul(u,axial)))>.3)continue;
   for(const a of shSections(p))for(const b of shSections(q)){
    const overlap=Math.min(a.b,Math.max(axial+sg*b.a,axial+sg*b.b))-Math.max(a.a,Math.min(axial+sg*b.a,axial+sg*b.b));
-   if(a.k===b.k&&Math.abs(a.r-b.r)<.1&&overlap>=.8*(b.b-b.a))return true;
+   if(a.k===b.k&&Math.abs(a.r-b.r)<.1&&overlap>=.995*(b.b-b.a))return true;
   }
  }
  return false;
@@ -1146,34 +1146,27 @@ function rackMesh17(a,b){
  }
  return false;
 }
-function rackSeatCollision17(a,b){
- for(const [rack,guide] of [[a,b],[b,a]]){
-  if(!rackGuide17(rack,guide))continue;
-  for(const p of shWorld(rack))for(const q of shWorld(guide)){
-   if(!guidePortPair17(rack,guide,p,q))continue;
-   const P=shPhysical(p.p),u=p.axis,d=sub(shPhysical(q.p),P),h=dot(d,u),sg=dot(u,q.axis)>0?1:-1;
-   if(Math.hypot(...sub(d,mul(u,h)))>.3)continue;
-   for(const A of shSections(p))for(const B of shSections(q)){
-    if(A.k!==B.k||Math.abs(A.r-B.r)>.1)continue;
-    const lo=Math.max(A.a,Math.min(h+sg*B.a,h+sg*B.b)),hi=Math.min(A.b,Math.max(h+sg*B.a,h+sg*B.b));
-    if(hi-lo<.8*(B.b-B.a))continue;
-    // Clip only the certified sliding seating envelope. For square profiles use the
-    // enclosing diagonal; other rack surfaces and end stops still undergo mesh checks.
-    const radius=A.r*(A.k==='S'?Math.SQRT2:1)+.08;
-    const inSeat=t=>t.p.every(v=>{const w=sub(shPhysical(v),P),ax=dot(w,u);return ax>=lo-.08&&ax<=hi+.08&&Math.hypot(...sub(w,mul(u,ax)))<=radius;});
-    const T=meshTree(rack),G=meshTree(guide);if(!T||!G)continue;
-    const keep=[];function collect(n){if(n.ts){for(const t of n.ts)if(!inSeat(t))keep.push(t);}else{collect(n.left);collect(n.right);}}collect(T);
-    if(!keep.length)return false;
-    const clipped=treeFor(keep);if(!treeCross(clipped,G)&&!samplesInside(clipped,G))return false;
+// Only exact original mating part pairs are accepted as designed sliding joints.
+// Profile seating overrides decorative mesh overlap; this is not physical clearance certification.
+function originalRingSeat17(a,b){
+ for(const [ring,sleeve] of [[a,b],[b,a]]){
+  if(ring.type!=='ld:18947'||sleeve.type!=='ld:18948')continue;
+  for(const p of shWorld(ring))for(const q of shWorld(sleeve)){
+   if(p.group!=='drivingRing2'||q.group!==p.group||p.gender!=='F'||q.gender!=='M'||Math.abs(dot(p.axis,q.axis))<.999)continue;
+   const d=sub(shPhysical(p.p),shPhysical(q.p)),u=p.axis;
+   if(Math.abs(dot(d,u))<=.25&&Math.hypot(...sub(d,mul(u,dot(d,u))))<=.25){
+    // Cross-shaped mating profiles must have matching 90-degree orientation.
+    const R=[0,1,2].map(k=>orientationVector(ring,[0,1,2].map(j=>j===k?1:0))),S=[0,1,2].map(k=>orientationVector(sleeve,[0,1,2].map(j=>j===k?1:0)));
+    if(R.every(v=>S.some(w=>Math.abs(dot(v,w))>.999)))return true;
    }
   }
  }
- return null;
+ return false;
 }
 const collisionPrev17=collision;collision=function(a,b){
- if(meshingParts17(a,b)||rackMesh17(a,b))return false;
+ if(meshingParts17(a,b)||rackMesh17(a,b)||originalRingSeat17(a,b)||rackGuide17(a,b)||rackGuide17(b,a))return false;
  if(!collisionPrev17(a,b))return false;
- return integratedSeatCollision17(a,b)!==false&&rackSeatCollision17(a,b)!==false;
+ return integratedSeatCollision17(a,b)!==false;
 };
 function integratedJoint17(a,b){
  for(const [hub,bearing] of [[a,b],[b,a]])if(hub.type==='ld:4261'&&['ld:32316','ld:3700'].includes(bearing.type)){
@@ -1182,7 +1175,7 @@ function integratedJoint17(a,b){
  return null;
 }
 const kindPrev17=kind12;kind12=function(b){return dogbox17.identify(byId[b.type]?.name)==='sleeve'?'bush':kindPrev17(b);};
-const connectionPrev17=connection;connection=function(a,b){return connectionPrev17(a,b)||!!integratedJoint17(a,b);};
+const connectionPrev17=connection;connection=function(a,b){return connectionPrev17(a,b)||!!integratedJoint17(a,b)||originalRingSeat17(a,b)||rackGuide17(a,b)||rackGuide17(b,a);};
 const jointsPrev17=joints09;joints09=function(a){
  const edges=jointsPrev17(a);
  for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++){
@@ -1191,6 +1184,6 @@ const jointsPrev17=joints09;joints09=function(a){
  }
  return edges;
 };
-Object.assign(window.brickRaceTest,{loadDogJoinerBench17,loadRackGuideBench17,rackGuide17,rackTravelLimits17,integratedJoint17});
+Object.assign(window.brickRaceTest,{originalRingSeat17,loadDogJoinerBench17,loadRackGuideBench17,rackGuide17,rackTravelLimits17,integratedJoint17});
 const packPrev17=ldPack;ldPack=function(a){return attachMechanics17(packPrev17(a),a);};
 const parsePrev17=parseModel;parseModel=function(data){const a=parsePrev17(data);acceptMechanics17(data,a);return a;};
