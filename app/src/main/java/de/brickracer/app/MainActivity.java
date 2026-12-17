@@ -36,7 +36,7 @@ public final class MainActivity extends Activity {
         web.addJavascriptInterface(new ExportBridge(),"BrickRacerAndroid");
         web.setWebViewClient(new WebViewClient(){
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest req){
-                Uri u=req.getUrl(); if(!local(u))return error(403,"Blocked");
+                Uri u=req.getUrl(); if(online(u))return null; if(!local(u))return error(403,"Blocked");
                 String path=u.getPath().substring("/assets/".length());
                 if(path.contains("..")||path.indexOf('\\')>=0||!path.startsWith("www/"))return error(403,"Blocked");
                 try {String mime=path.endsWith(".html")?"text/html":path.endsWith(".js")||path.endsWith(".mjs")?"text/javascript":path.endsWith(".json")?"application/json":path.endsWith(".txt")?"text/plain":"application/octet-stream";return new WebResourceResponse(mime,mime.startsWith("text/")||mime.equals("application/json")?"UTF-8":null, getAssets().open(path, android.content.res.AssetManager.ACCESS_STREAMING));}catch(IOException e){return error(404,"Not Found");}
@@ -52,6 +52,7 @@ public final class MainActivity extends Activity {
         });
         web.loadUrl(ROOT+"index.html");
     }
+    private static boolean online(Uri u){return "https".equals(u.getScheme())&&(u.getPort()==-1||u.getPort()==443)&&u.getPath()!=null&&(("brickracer-online.onrender.com".equals(u.getHost())&&u.getPath().startsWith("/api/"))||("blockbound-koop.onrender.com".equals(u.getHost())&&u.getPath().startsWith("/brickracer/api/")));}
     private static boolean local(Uri u){return "https".equals(u.getScheme())&&HOST.equals(u.getHost())&&(u.getPort()==-1||u.getPort()==443)&&u.getPath()!=null&&u.getPath().startsWith("/assets/www/");}
     private static WebResourceResponse error(int code,String msg){return new WebResourceResponse("text/plain","UTF-8",code,msg,Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
     private void immersive(){getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);}

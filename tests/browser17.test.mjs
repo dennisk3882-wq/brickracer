@@ -254,6 +254,32 @@ try{
  assert.ok(step9.timed.started&&step9.timed.solo&&step9.timed.history&&step9.testSolo,'Solo mode and persistent result');
  assert.ok(step9.timed.done&&step9.timed.splits.length===4&&step9.timed.best>0,'Complete timed gravity race '+JSON.stringify(step9.timed));
 
+ // Two live Chromium game instances use the same local HTTP service, not mock state.
+ const {createServer}=await import('../online/server.mjs');
+ const online=createServer({secret:'browser-ci-only'}).server;online.listen(8766,'127.0.0.1');await new Promise(r=>online.once('listening',r));
+ let peer;
+ try{
+  peer=await browser.newPage({viewport:{width:960,height:540}});peer.on('pageerror',e=>errors.push('peer: '+e.message));
+  await peer.goto('http://127.0.0.1:8765/index.html',{waitUntil:'load',timeout:120000});
+  await peer.evaluate(async()=>{await window.libraryReady16;await window.rapierReady16;});
+  const setup=async(p,name)=>p.evaluate(n=>{
+    window.BRICKRACER_ONLINE_URL='http://127.0.0.1:8766';blocks=preset('sport');changed();$('raceOpen').click();$('raceMode19').value='online';$('course').value='classic';$('mode13').value='spatial';resetRace();$('motor17').value='off';$('rack17').checked=false;$('linkSteer17').checked=false;$('wire17').checked=false;$('requireMount17').checked=false;$('susp17').value='off';resetRace();$('name20').value=n;
+  },name);
+  await setup(page,'CI-HOST');await setup(peer,'CI-GUEST');
+  await page.evaluate(()=>window.brickRaceTest.join20(true));const code=await page.evaluate(()=>window.brickRaceTest.onlineState20().room?.code);assert.ok(code,'host room created');
+  await peer.evaluate(async code=>{$('code20').value=code;await window.brickRaceTest.join20(false);},code);
+  await page.evaluate(()=>window.brickRaceTest.action20('ready',{ready:true}));await peer.evaluate(()=>window.brickRaceTest.action20('ready',{ready:true}));
+  await page.evaluate(()=>window.brickRaceTest.action20('poll'));
+  const started=await page.evaluate(()=>window.brickRaceTest.action20('start'));assert.equal(started.phase,'race');
+  await peer.waitForFunction(()=>window.brickRaceTest.onlineState20().started,{timeout:15000});
+  await page.waitForFunction(()=>{const T=window.brickRaceTest,r=T.onlineState20().room;return r?.players?.every(p=>p.progress>.015)&&T.remoteRacers20().length===1;},null,{timeout:45000});
+  const onlineReport=await page.evaluate(()=>{const T=window.brickRaceTest,r=T.onlineState20().room;return {players:r.players.map(p=>({name:p.name,progress:p.progress,pose:!!p.pose})),remote:T.remoteRacers20().length,local:T.inspect17().cars.length,start:r.startAt};});
+  const otherReport=await peer.evaluate(()=>({start:window.brickRaceTest.onlineState20().room?.startAt,local:window.brickRaceTest.inspect17().cars.length}));
+  assert.equal(onlineReport.local,1);assert.equal(otherReport.local,1);assert.equal(onlineReport.start,otherReport.start);assert.ok(onlineReport.players.every(p=>p.progress>.015&&p.pose));console.log('Step 10 two live online clients '+JSON.stringify(onlineReport));
+  await page.evaluate(()=>window.brickRaceTest.leaveOnline20());await peer.evaluate(()=>window.brickRaceTest.leaveOnline20());
+  await page.evaluate(()=>{$('raceBack').click();$('raceMode19').value='race';});
+ }finally{await peer?.close();online.close();}
+
  assert.deepEqual(errors,[]);
  assert.ok(dogJoiner.model&&fullDog.model&&fullRack.model,'Step 7 release gate: original split output and complete rack linkage must both pass; dog='+JSON.stringify(dogJoiner.counters)+' rack='+JSON.stringify(fullRack.counters||fullRack.guide?.counters));
  console.log('Browser integration passed');

@@ -1,0 +1,34 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer,tracks} from '../online/server.mjs';
+test('two actual HTTP clients: room, host controls, synchronized race, validation, rank and signed recovery',async t=>{
+ let now=Date.now();const {server}=createServer({clock:()=>now,secret:'test-only-not-production'});server.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>server.close());const base='http://127.0.0.1:'+server.address().port;
+ const call=async(path,b)=>{const r=await fetch(base+path,{method:b?'POST':'GET',headers:b?{'Content-Type':'application/json'}:{},body:b?JSON.stringify(b):undefined});return {status:r.status,...await r.json()};};
+ const car={parts:[{type:'chassis',x:1,y:1,z:1,r:0,c:'#123456'}],cg:[0,.01,0],color:'#123456'};
+ const a=await call('/api/join',{course:'uphill18',name:'Test-A',car,public:true});assert.equal(a.status,200);assert.equal(a.players.length,1);const list=await call('/api/rooms');assert.equal(list.rooms[0].code,a.code);
+ const b=await call('/api/join',{code:a.code,name:'Test-B',car});assert.equal(b.status,200);assert.equal(b.players.length,2);assert.notEqual(a.token,b.token);
+ const act=(p,op,extra={})=>call('/api/action',{code:p.code,token:p.token,op,...extra});
+ assert.equal((await act(b,'start')).status,403);assert.equal((await act(a,'start')).status,409);
+ await act(a,'ready',{ready:true});await act(b,'ready',{ready:true});const start=await act(a,'start');assert.equal(start.phase,'race');assert.equal(start.startAt,now+4000);const other=await act(b,'poll');assert.equal(other.startAt,start.startAt);
+ let seq=0;const state=(p,s,done=false)=>act(p,'state',{seq:++seq,progress:s,speed:Math.min(3,s+1),pose:{p:[p===a?0:.125,0,s],q:[1,0,0,0]},done});
+ now=start.startAt+100;assert.equal((await state(a,2.6,true)).status,422);
+ now=start.startAt+500;assert.equal((await state(a,.3)).status,200);assert.equal((await state(b,.2)).status,200);
+ now+=500;await state(a,1);await state(b,.8);now+=500;await state(a,2);await state(b,1.5);
+ now+=500;const finishA=await state(a,2.6,true);assert.ok(finishA.receipt);assert.equal(finishA.players.find(p=>p.id===a.me).finish,2000);
+ now+=400;const finishB=await state(b,2.6,true);assert.ok(finishB.receipt);assert.equal(finishB.phase,'done');
+ const rank=await call('/api/rankings?course=uphill18');assert.deepEqual(rank.results.map(r=>r.name),['Test-A','Test-B']);assert.equal(rank.results[0].timeMs,2000);
+ assert.equal((await call('/api/restore',{...finishA.receipt,result:{...finishA.receipt.result,timeMs:1}})).status,403);assert.equal((await call('/api/restore',finishA.receipt)).status,200);
+ assert.equal((await call('/api/rankings?course=uphill18')).results.length,2);
+ assert.equal((await call('/api/action',{code:a.code,token:'incorrect',op:'poll'})).status,403);
+ assert.ok(tracks.circuit18>20);
+});
+test('private rooms are hidden, duplicate names rejected, invalid car blocked, host transfer and timeout',async t=>{
+ let now=Date.now();const {server}=createServer({clock:()=>now,secret:'test-only'});server.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>server.close());const base='http://127.0.0.1:'+server.address().port;
+ const req=async(path,b)=>{const r=await fetch(base+path,{method:b?'POST':'GET',headers:b?{'Content-Type':'application/json'}:{},body:b?JSON.stringify(b):undefined});return {status:r.status,...await r.json()};};
+ const car={parts:[{type:'axSmall',x:0,y:0,z:0,r:0,c:'#123456'}]};
+ const a=await req('/api/join',{name:'Host',course:'classic',car,public:false});assert.equal(a.status,200);assert.equal((await req('/api/rooms')).rooms.length,0);
+ assert.equal((await req('/api/join',{name:'Host',code:a.code,car})).status,409);assert.equal((await req('/api/join',{name:'Bad',course:'classic',car:{parts:[]}})).status,400);
+ const b=await req('/api/join',{name:'Guest',code:a.code,car});assert.equal(b.status,200);
+ await req('/api/action',{code:a.code,token:a.token,op:'leave'});const p=await req('/api/action',{code:b.code,token:b.token,op:'poll'});assert.equal(p.host,b.me);
+ now+=21000;assert.equal((await req('/api/action',{code:b.code,token:b.token,op:'poll'})).status,403);
+});

@@ -7,7 +7,7 @@ const token=()=>randomBytes(24).toString('base64url'),code=()=>randomBytes(4).to
 const cleanName=v=>String(v||'').trim().replace(/[^\p{L}\p{N} _.-]/gu,'').slice(0,20);
 function car(v){
  if(!v||!Array.isArray(v.parts)||v.parts.length<1||v.parts.length>250)throw fail(400,'Ungültiges Fahrzeug');
- const parts=v.parts.map(p=>{if(!p||typeof p.type!=='string'||!/^[a-zA-Z0-9:_.-]{1,60}$/.test(p.type)||!arr([p.x,p.y,p.z],3,-500,500)||!num(p.r??0,-100,100)||!/^#[0-9a-f]{6}$/i.test(p.c||''))throw fail(400,'Ungültiges Bauteil');return {type:p.type,x:p.x,y:p.y,z:p.z,r:p.r??0,c:p.c,...(arr(p.o,3,-10,10)?{o:p.o}:{})};});
+ const parts=v.parts.map(p=>{if(!p||typeof p.type!=='string'||!/^[a-zA-Z0-9:_.-]{1,60}$/.test(p.type)||!arr([p.x,p.y,p.z],3,-500,500)||!num(p.r??0,-100,100)||!/^#[0-9a-f]{6}$/i.test(p.c||''))throw fail(400,'Ungültiges Bauteil');return {type:p.type,x:p.x,y:p.y,z:p.z,r:p.r??0,c:p.c,tilt:Number.isInteger(p.tilt)&&p.tilt>=0&&p.tilt<=5?p.tilt:0};});
  return {parts,cg:arr(v.cg,3,-2,2)?v.cg:[0,.02,0],color:/^#[0-9a-f]{6}$/i.test(v.color||'')?v.color:'#4aa8e8'};
 }
 function respCommand(url,args){
