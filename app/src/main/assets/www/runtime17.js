@@ -958,6 +958,32 @@ function ringGeometry17(p,axis){
  const i=k.indexOf(Math.max(...k));if(k[i]<.999)return null;
  return {center,axis,width:span[i]};
 }
+async function loadDogJoinerBench17(){
+ await registerOriginalParts17(['18947','18948','3705','18946','35185','4019','32270','3707','3700','4159','6641','51149']);
+ const C=[.16,.09,.16],U=[1,0,0],counters={sleeves:0,ringSeat:0,axles:0,looseGears:0};
+ for(const sleeve of placeCenter17('18948',C,U,q=>q.group==='drivingRing2')){
+  counters.sleeves++;
+  for(const ring of placeCenter17('18947',C,U,q=>q.group==='drivingRing2')){
+   if(!connection(sleeve,ring)||collision(sleeve,ring))continue;counters.ringSeat++;
+   const sides=[-1,1].map(sign=>{
+    const candidates=[];
+    for(const axle of placePort17('3705',add(C,[sign*.024,0,0]),U,axlePort17)){
+     if(!socket12(axle,sleeve,'keyed')||collision(axle,sleeve)||collision(axle,ring))continue;counters.axles++;
+     const target=add(C,[sign*.016,0,0]),id=sign<0?'18946':'35185';
+     for(const gear of placeCenter17(id,target,U,q=>q.gender==='F'&&q.sections.some(v=>v[0]==='R'&&v[1]===6))){
+      if(!socket12(axle,gear,'round')||socket12(axle,gear,'keyed')||[sleeve,ring,axle].some(p=>collision(gear,p)))continue;counters.looseGears++;
+      candidates.push({axle,gear});
+     }
+    }
+    return candidates;
+   });
+   for(const l of sides[0])for(const r of sides[1]){
+    const model=[sleeve,ring,l.axle,l.gear,r.axle,r.gear],invalid=fixtureValid17(model);if(!invalid.length)return {model,invalid,counters};
+   }
+  }
+ }
+ return {model:null,counters};
+}
 function scanDogbox17(a,b){
  const cfg=b.config17,g=b.groups[cfg.group],w=g&&b.wheels[g.wheels[0]],output=w?.shaft,input=cfg.input;
  if(!w||w.fixed||w.legacy||w.disabled15||!Number.isInteger(output)||!a[input]||input===output||!a[output])return [];
@@ -1120,10 +1146,34 @@ function rackMesh17(a,b){
  }
  return false;
 }
+function rackSeatCollision17(a,b){
+ for(const [rack,guide] of [[a,b],[b,a]]){
+  if(!rackGuide17(rack,guide))continue;
+  for(const p of shWorld(rack))for(const q of shWorld(guide)){
+   if(!guidePortPair17(rack,guide,p,q))continue;
+   const P=shPhysical(p.p),u=p.axis,d=sub(shPhysical(q.p),P),h=dot(d,u),sg=dot(u,q.axis)>0?1:-1;
+   if(Math.hypot(...sub(d,mul(u,h)))>.3)continue;
+   for(const A of shSections(p))for(const B of shSections(q)){
+    if(A.k!==B.k||Math.abs(A.r-B.r)>.1)continue;
+    const lo=Math.max(A.a,Math.min(h+sg*B.a,h+sg*B.b)),hi=Math.min(A.b,Math.max(h+sg*B.a,h+sg*B.b));
+    if(hi-lo<.8*(B.b-B.a))continue;
+    // Clip only the certified sliding seating envelope. For square profiles use the
+    // enclosing diagonal; other rack surfaces and end stops still undergo mesh checks.
+    const radius=A.r*(A.k==='S'?Math.SQRT2:1)+.08;
+    const inSeat=t=>t.p.every(v=>{const w=sub(shPhysical(v),P),ax=dot(w,u);return ax>=lo-.08&&ax<=hi+.08&&Math.hypot(...sub(w,mul(u,ax)))<=radius;});
+    const T=meshTree(rack),G=meshTree(guide);if(!T||!G)continue;
+    const keep=[];function collect(n){if(n.ts){for(const t of n.ts)if(!inSeat(t))keep.push(t);}else{collect(n.left);collect(n.right);}}collect(T);
+    if(!keep.length)return false;
+    const clipped=treeFor(keep);if(!treeCross(clipped,G)&&!samplesInside(clipped,G))return false;
+   }
+  }
+ }
+ return null;
+}
 const collisionPrev17=collision;collision=function(a,b){
  if(meshingParts17(a,b)||rackMesh17(a,b))return false;
  if(!collisionPrev17(a,b))return false;
- return integratedSeatCollision17(a,b)!==false;
+ return integratedSeatCollision17(a,b)!==false&&rackSeatCollision17(a,b)!==false;
 };
 function integratedJoint17(a,b){
  for(const [hub,bearing] of [[a,b],[b,a]])if(hub.type==='ld:4261'&&['ld:32316','ld:3700'].includes(bearing.type)){
@@ -1141,6 +1191,6 @@ const jointsPrev17=joints09;joints09=function(a){
  }
  return edges;
 };
-Object.assign(window.brickRaceTest,{loadRackGuideBench17,rackGuide17,rackTravelLimits17,integratedJoint17});
+Object.assign(window.brickRaceTest,{loadDogJoinerBench17,loadRackGuideBench17,rackGuide17,rackTravelLimits17,integratedJoint17});
 const packPrev17=ldPack;ldPack=function(a){return attachMechanics17(packPrev17(a),a);};
 const parsePrev17=parseModel;parseModel=function(data){const a=parsePrev17(data);acceptMechanics17(data,a);return a;};
