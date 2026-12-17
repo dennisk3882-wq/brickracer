@@ -609,10 +609,11 @@ function rackTravelLimits17(rig){
  };
  const min=end(-1),max=end(1);return min<-.0001&&max>.0001?{min,max}:null;
 }
-async function loadRackGuideBench17(){
+async function loadRackGuideBench17(onlyRack=null){
  await registerOriginalParts17(['18942','18940','2790a','2791a','3647','3705','3700']);
  const counters={profiles:0,guideCollision:0,guides:0,gears:0,shafts:0,supports:0};
  for(const [rackId,guideId] of [['18942','18940'],['2790a','2791a']]){
+  if(onlyRack&&rackId!==onlyRack)continue;
   for(let tilt=0;tilt<6;tilt++)for(let r=0;r<4;r++){
    const rack={type:'ld:'+rackId,x:16,y:8,z:12,r,tilt,c:'#e0bd53'},center=worldPartCenter17(rack),type=byId[rack.type];
    const port=shWorld(rack).find(p=>p.gender==='M'&&p.type==='SNAP_CYL'&&p.slide&&Math.abs(p.axis[0])>.999&&(p.group==='techGearRack'||rackId==='2790a'&&p.radius===13));
@@ -1149,6 +1150,48 @@ function rackMesh17(a,b){
 }
 // Only exact original mating part pairs are accepted as designed sliding joints.
 // Profile seating overrides decorative mesh overlap; this is not physical clearance certification.
+async function loadRackLinkBench17(){
+ const guide=await loadRackGuideBench17('2790a');if(!guide.model)return {model:null,reason:'Original guide',guide};
+ const steering=await loadSteeringBench17();if(!steering.model)return {model:null,reason:'Original hubs',steering};
+ await registerOriginalParts17(['3673','32316']);
+ const vertical=[0,1,0],counters={layouts:0,rods:0,pins:0,clear:0,rigs:0};
+ for(const lift of [0,.5,1,-.5,-1,1.5,-1.5]) {
+  const base=guide.model.map(p=>({...p,y:p.y+lift}));
+  const rack=base[0],ends=shWorld(rack).filter(q=>roundPort17(q)&&Math.abs(q.axis[1])>.999).map(point17).sort((a,b)=>a[0]-b[0]);
+  if(ends.length!==2)continue;
+  const sides=[0,1].map(i=>{
+   const sign=i?1:-1,end=ends[i],tip=steering.link[i?'right':'left'].tip,shift=[end[0]+sign*.032-tip[0],0,end[2]-tip[2]],indices=i?[1,3,7,8,9]:[0,2,4,5,6];
+   const parts=indices.map(k=>({...steering.model[k],x:steering.model[k].x+shift[0]/S09[0],z:steering.model[k].z+shift[2]/S09[2]}));
+   return {parts,tip:add(tip,shift),end};
+  });
+  const a=[...base,...sides.flatMap(q=>q.parts)];if(fixtureValid17(a).length)continue;counters.layouts++;
+  const choices=sides.map(side=>{
+   const res=[];
+   for(const dy of [0,.004,-.004,.008,-.008,.002,-.002,.006,-.006,.010,-.010,.012,-.012]){
+    const target=add(side.tip,[0,dy,0]);
+    for(const rod of placePort17('32316',target,vertical,roundPort17)){
+     const inPort=shWorld(rod).filter(roundPort17).map(point17).find(p=>Math.hypot(p[0]-side.end[0],p[2]-side.end[2])<.00015);
+     if(!inPort||a.some(p=>collision(p,rod)))continue;counters.rods++;
+     const outer=fitPin17('43093',side.parts[0],rod,vertical,side.tip,target,'keyed','round');
+     if(!outer||a.some(p=>p!==side.parts[0]&&collision(p,outer)))continue;
+     const inner=fitPin17('3673',rack,rod,vertical,side.end,inPort,'round','round');
+     if(!inner||a.some(p=>p!==rack&&collision(p,inner))||collision(inner,outer))continue;
+     counters.pins++;return [rod,outer,inner];
+    }
+   }
+   return null;
+  });
+  if(choices.some(q=>!q))continue;
+  const model=[...a,...choices.flat()],invalid=fixtureValid17(model);if(invalid.length)continue;counters.clear++;
+  const m=assembly12(model);if(m.wheels.length!==2||m.wheels.some(w=>w.blocked||w.fixed))continue;
+  const b={wheels:m.wheels.map(w=>({...w,local:w.center.slice()})),groups:m.wheels.map((w,i)=>({wheels:[i]})),mesh17:scanMesh17(model)};
+  const rigs=scanRackLink17(model,b);
+  if(rigs.length!==1)continue;counters.rigs++;
+  const rig=rigs[0],left=rackLink17.solve(rig,rig.travel.min*.5),right=rackLink17.solve(rig,rig.travel.max*.5);
+  if(left&&right)return {model,rig,left,right,invalid,counters};
+ }
+ return {model:null,counters};
+}
 function originalRingSeat17(a,b){
  for(const [ring,sleeve] of [[a,b],[b,a]]){
   if(ring.type!=='ld:18947'||sleeve.type!=='ld:18948')continue;
@@ -1185,6 +1228,6 @@ const jointsPrev17=joints09;joints09=function(a){
  }
  return edges;
 };
-Object.assign(window.brickRaceTest,{originalRingSeat17,loadDogJoinerBench17,loadRackGuideBench17,rackGuide17,rackTravelLimits17,integratedJoint17});
+Object.assign(window.brickRaceTest,{originalRingSeat17,loadDogJoinerBench17,loadRackGuideBench17,loadRackLinkBench17,rackGuide17,rackTravelLimits17,integratedJoint17});
 const packPrev17=ldPack;ldPack=function(a){return attachMechanics17(packPrev17(a),a);};
 const parsePrev17=parseModel;parseModel=function(data){const a=parsePrev17(data);acceptMechanics17(data,a);return a;};
