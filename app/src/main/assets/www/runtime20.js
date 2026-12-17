@@ -1,11 +1,11 @@
 // Online racing: independent physical cars synchronized as network ghosts.
 // The public service controls room membership, starts, plausibility and result times.
 const onlineTracks20=['classic','steep','rough','curve14','jump14','hardjump14','bank14','flat17','offroad18','circuit18','uphill18'];
-const defaultOnline20='https://brickracer-online.onrender.com';
+const defaultOnline20='https://blockbound-koop.onrender.com/brickracer';
 let room20=null,session20=null,onlineBusy20=false,onlineTimer20=null,started20=null,seq20=0,localFinished20=false,clockOffset20=0,peerCache20=new Map(),connectionError20='',onlineEpoch20=0;
 function read20(k,f){try{return JSON.parse(localStorage.getItem(k)||'null')??f;}catch{return f;}}
 function write20(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}}
-function endpoint20(){const v=window.BRICKRACER_ONLINE_URL||read20('brickracer-online-url',defaultOnline20);return String(v).replace(/\/+$/,'');}
+function endpoint20(){const v=window.BRICKRACER_ONLINE_URL||read20('brickracer-online-url',defaultOnline20);return String(v).replace(/\/+$/,'')==='https://brickracer-online.onrender.com'?defaultOnline20:String(v).replace(/\/+$/,'');}
 async function request20(path,body){
  const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),body===undefined?65000:65000);
  try{const t=Date.now(),r=await fetch(endpoint20()+path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:ctrl.signal,credentials:'omit',cache:'no-store'}),v=await r.json();if(!r.ok)throw Object.assign(Error(v.error||'Server nicht erreichbar'),{status:r.status});if(Number.isFinite(v.now))clockOffset20=v.now-(t+Date.now())/2;return v;}

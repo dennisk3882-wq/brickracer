@@ -6,8 +6,8 @@ android {
         applicationId 'de.brickracer.app'
         minSdk 26
         targetSdk 35
-        versionCode 39
-        versionName '0.20.0-preview'
+        versionCode 40
+        versionName '0.20.1-preview'
         applicationIdSuffix '.step7'
     }
     buildTypes { release { minifyEnabled false } }

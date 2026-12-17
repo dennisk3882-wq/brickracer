@@ -70,12 +70,12 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           unzip -tq "$APK"
           python3 -c "import zipfile; z=zipfile.ZipFile('$APK'); assert 'assets/www/index.html' in z.namelist(); assert 'assets/www/rapier.mjs' in z.namelist(); assert len([n for n in z.namelist() if n.startswith('assets/www/library/chunk-')])==175"
-          cp "$APK" BrickRacer-0.20.0-preview-debug.apk
+          cp "$APK" BrickRacer-0.20.1-preview-debug.apk
       - name: Retain verified APK
         uses: actions/upload-artifact@v4
         with:
-          name: BrickRacer-0.20.0-preview-debug
-          path: BrickRacer-0.20.0-preview-debug.apk
+          name: BrickRacer-0.20.1-preview-debug
+          path: BrickRacer-0.20.1-preview-debug.apk
           compression-level: 0
           if-no-files-found: error
       - name: Publish test release
@@ -84,9 +84,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sha256sum BrickRacer-0.20.0-preview-debug.apk > BrickRacer-0.20.0-preview-debug.apk.sha256
-          gh release create "brickracer-v0.20.0-preview-test-${GITHUB_RUN_ID}" \
-            BrickRacer-0.20.0-preview-debug.apk BrickRacer-0.20.0-preview-debug.apk.sha256 \
+          sha256sum BrickRacer-0.20.1-preview-debug.apk > BrickRacer-0.20.1-preview-debug.apk.sha256
+          gh release create "brickracer-v0.20.1-preview-test-${GITHUB_RUN_ID}" \
+            BrickRacer-0.20.1-preview-debug.apk BrickRacer-0.20.1-preview-debug.apk.sha256 \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "BrickRacer 0.20.0-preview – Android test" \
-            --notes "Signed debug APK. Full offline LDraw and Rapier 0.21.0. Step 10: online room client/server, network racing and online ranking preview. Hosting is independently verified. Estimated physics; Android device testing pending. SHA256 file included."
+            --title "BrickRacer 0.20.1-preview – Android test" \
+            --notes "Signed debug APK. Full offline LDraw and Rapier 0.21.0. Step 10: online room client/server, network racing and online ranking preview. Shared free Render HTTPS endpoint: blockbound-koop.onrender.com/brickracer. Estimated physics; Android device testing pending. SHA256 file included."
