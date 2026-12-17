@@ -154,5 +154,6 @@ try{
  });
  console.log('Original rack and dogbox geometry survey '+JSON.stringify(profiles));
  assert.deepEqual(errors,[]);
+ assert.ok(dogJoiner.model&&fullRack.model,'Step 7 release gate: original split output and complete rack linkage must both pass; dog='+JSON.stringify(dogJoiner.counters)+' rack='+JSON.stringify(fullRack.counters||fullRack.guide?.counters));
  console.log('Browser integration passed');
 }finally{await browser?.close();server.kill();}
