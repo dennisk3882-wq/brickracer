@@ -178,6 +178,45 @@ try{
   return {candidates,parts};
  });
  console.log('Original rack and dogbox geometry survey '+JSON.stringify(profiles));
+ const step8=await page.evaluate(async()=>{
+  const T=window.brickRaceTest,{model}=await T.loadOriginalStarter17();
+  blocks=model;changed();$('raceOpen').click();cancelAnimationFrame(raceRAF);
+  $('mode13').value='spatial';$('engine16').value='rapier';$('grip13').value='.65';
+  const tracks={};
+  for(const id of ['classic','offroad18','stunt18','circuit18','crash18','uphill18']){
+   $('course').value=id;resetRace();
+   $('motor17').value=id==='circuit18'||id==='uphill18'?'small':'off';$('gear17').value='reduction';$('driveMode17').value='shaft';$('group17').value='0';$('rack17').checked=false;$('linkSteer17').checked=false;$('ack17').checked=false;$('wire17').checked=false;$('requireMount17').checked=false;$('susp17').value='off';
+   resetRace();let {cars,course}=T.inspect17(),c=cars[0],b=c.spatial14;
+   if(!b||c.fail)throw Error(id+' init: '+c.fail);
+   T.setEngine16('rapier');T.setThrottle17(.65);
+   for(let i=0;i<12;i++)T.spatialTick14([c],course,1/120,0,true);
+   drawRace();updateRaceHUD();
+   const r=T.report18();
+   tracks[id]={finite:b.p.every(Number.isFinite)&&b.omega.every(Number.isFinite),time:b.t,fail:c.fail,energy:b.power17.joules,report:r};
+   if(id==='crash18'){
+    // Physical impact test with the same chassis/solver. Move to the approach 12 cm from the wall.
+    b.p[2]=course.wall18-.12;b.v=[0,0,2];for(let i=0;i<42&&!c.fail&&!c.done;i++)T.spatialTick14([c],course,1/120,0,true);
+    tracks[id].impact=b.crash18;tracks[id].peakG=b.peakG;
+   }
+   if(id==='stunt18'){
+    const s=(T.tracks18.lead+T.tracks18.loopEnd)/2,g=T.tracks18.geometry(s,'stunt');
+    b.progress18=s;const p=g.p.map((v,i)=>v+.02*g.n[i]);const ct=T.contact18(b,course,p,.02);tracks[id].loopNormal=ct.n;tracks[id].loopGap=ct.gap;
+   }
+   if(id==='circuit18'){
+    // Exercise continuous lap projection at every point, including seam and finish.
+    b.progress18=0;c.done=false;for(let s=0;s<course.length+.08;s+=.07){const g=T.tracks18.geometry(s,'circuit');b.p=g.p.slice();T.progress18(c,course,b.p,1/480);}
+    tracks[id].lapFinish=c.done&&c.s===course.length;
+   }
+  }
+  $('raceBack').click();return tracks;
+ });
+ console.log('Step 8 live race and bench checks '+JSON.stringify(step8));
+ for(const [id,r] of Object.entries(step8)){assert.ok(r.finite&&r.time>0,id+' did not simulate');assert.ok(r.report.valid&&r.report.massG>0&&r.report.wheels.length===4,id+' invalid bench');assert.ok(r.report.wheels.every(w=>w.diameterMM>0&&w.widthMM>0),id+' missing wheel dimensions');assert.ok(r.report.wheelbaseMM>0&&r.report.axles.length>=2,id+' missing axle dimensions');}
+ assert.ok(step8.stunt18.loopNormal[1]<-.99&&Math.abs(step8.stunt18.loopGap)<.002,'Loop contact');
+ assert.ok(step8.circuit18.lapFinish&&step8.circuit18.energy>0,'Circuit scoring and electric drive');
+ assert.ok(step8.uphill18.energy>0,'Uphill electric drive');
+ assert.ok(step8.crash18.impact.hit&&step8.crash18.peakG>2,'Physical crash impact');
+
  assert.deepEqual(errors,[]);
  assert.ok(dogJoiner.model&&fullDog.model&&fullRack.model,'Step 7 release gate: original split output and complete rack linkage must both pass; dog='+JSON.stringify(dogJoiner.counters)+' rack='+JSON.stringify(fullRack.counters||fullRack.guide?.counters));
  console.log('Browser integration passed');

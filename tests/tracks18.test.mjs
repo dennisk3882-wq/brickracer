@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {tracks18 as T} from '../app/src/main/assets/www/tracks18.mjs';
+const eps=1e-5, near=(a,b,d=eps)=>assert.ok(Math.abs(a-b)<d,`${a} vs ${b}`);
+const dot=(a,b)=>a.reduce((r,x,i)=>r+x*b[i],0);
+test('all five new formats are distinct and have positive lengths',()=>{assert.equal(Object.keys(T.definitions).length,5);for(const t of Object.values(T.definitions))assert.ok(t.length>0);});
+test('offroad terrain contains rocks, ramps, and varying roughness',()=>{assert.ok(T.terrain(0,1.25)>.011);assert.ok(T.terrain(.125,3.8)>.025);assert.ok(T.terrain(0,0)<.00001);});
+test('sand produces greater drag and lower grip than stone and dirt',()=>{const c=T.definitions.offroad18,a=T.surface(c,.2),b=T.surface(c,1.6),s=T.surface(c,2.7);assert.equal(s.name,'Sand');assert.ok(s.rr>b.rr&&b.rr>a.rr&&s.mu<b.mu&&b.mu<a.mu);});
+test('loop crosses upside-down and returns upright with separated entry and exit',()=>{const a=T.geometry(T.lead,'stunt'),b=T.geometry((T.lead+T.loopEnd)/2,'stunt'),c=T.geometry(T.loopEnd,'stunt');near(a.n[1],1);near(b.n[1],-1);near(c.n[1],1);assert.ok(b.p[1]>.4);assert.ok(c.p[0]-a.p[0]>.4);});
+test('stunt approach starts downhill with enough gravitational head',()=>{const a=T.geometry(0,'stunt'),b=T.geometry(T.lead,'stunt');assert.ok(a.f[1]<-.4&&a.p[1]>b.p[1]+.65);});
+test('stunt projection follows continuous course and local road normals',()=>{for(let s=0;s<T.stuntLength;s+=.033){const a=T.geometry(s,'stunt'),p=a.p.map((v,i)=>v+.025*a.n[i]),b=T.project('stunt',p,s-.02);near(b.s,s,.035);near(b.height,.025,.002);near(dot(a.f,a.n),0);near(dot(a.side,a.n),0);near(Math.hypot(...a.f),1);}});
+test('rundkurs is a genuinely closed curve with continuous unwrapped distance',()=>{for(let s=0;s<T.lap*3;s+=.07){const g=T.geometry(s,'circuit');near(T.project('circuit',g.p,s-.05).s,s);}const a=T.geometry(0,'circuit'),b=T.geometry(T.lap,'circuit');a.p.forEach((v,i)=>near(v,b.p[i]));});
+test('lap counter and finish gate',()=>{const c=T.definitions.circuit18;assert.equal(T.lapState(0,c).lap,1);assert.equal(T.lapState(T.lap+.001,c).lap,2);assert.equal(T.lapState(T.lap*2+.001,c).lap,3);assert.ok(!T.lapState(c.length-.001,c).finished);assert.ok(T.lapState(c.length,c).finished);});
+test('road meshes have valid indices and finite vertices',()=>{for(const t of [T.definitions.circuit18,T.definitions.stunt18]){const m=T.mesh(t);assert.ok(m.verts.every(Number.isFinite));assert.ok(m.indices.every(x=>Number.isInteger(x)&&x>=0&&x<m.verts.length/3));assert.ok(m.frames.length>100);}});
+test('crash wall lies within track and uphill surface rises progressively',()=>{const c=T.definitions.crash18;assert.ok(c.wall18>0&&c.wall18<c.length);assert.ok(T.definitions.uphill18.slope.every(x=>x<0));});
