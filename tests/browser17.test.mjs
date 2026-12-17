@@ -139,6 +139,30 @@ try{
  console.log('Original complete rack linkage '+JSON.stringify(fullRack));
  assert.ok(fullRack.model,'Complete original rack linkage: '+JSON.stringify(fullRack));assert.deepEqual(fullRack.invalid,[]);
  assert.ok(fullRack.left.left.angle<0&&fullRack.left.right.angle<0&&fullRack.right.left.angle>0&&fullRack.right.right.angle>0);
+ const combined=await page.evaluate(async()=>{
+  const T=window.brickRaceTest,r=await T.loadCombinedBench17();
+  if(!r.ok||r.invalid.length||r.dog.length!==1||r.rack.length!==1)return {ok:false,issues:r.issues,invalid:r.invalid,dog:r.dog.length,rack:r.rack.length};
+  blocks=r.model;changed();$('raceOpen').click();cancelAnimationFrame(raceRAF);
+  $('course').value='flat17';$('mode13').value='spatial';resetRace();
+  let c=T.inspect17().cars[0],b=c?.spatial14;
+  if(!b||c.fail)return {ok:false,reason:c?.fail,stage:'initial'};
+  const group=b.groups.findIndex(g=>g.wheels.some(i=>b.wheels[i].shaft===2));
+  $('motor17').value='small';$('gear17').value='dogLow';$('driveMode17').value='dog';$('group17').value=String(group);$('input17').value='6';$('rack17').checked=true;$('wire17').checked=false;$('requireMount17').checked=false;
+  resetRace();c=T.inspect17().cars[0];b=c?.spatial14;
+  if(!b||!b.dogbox17||!b.rackRig17)return {ok:false,reason:c?.fail,stage:'config',group,dog:b?.dogCount17,rack:b?.rackRigCount17};
+  T.setThrottle17(1);b.steer=.3;const old=b.power17.remaining;
+  for(let i=0;i<60;i++){powerStep17(c,b,1/480);steeringStep17(b,1/480);}
+  const powered=b.power17.remaining<old&&Math.abs(b.omega[group])>0,turned=b.angles17.filter(x=>x>0).length===2;
+  const before=b.t;T.setEngine16('rapier');for(let i=0;i<12;i++)T.spatialTick14([c],T.inspect17().course,1/120,0,false);
+  const simulated=b.t>before&&b.omega.every(Number.isFinite)&&b.p.every(Number.isFinite);
+  const low=b.dogbox17.low.ratio,high=b.dogbox17.high.ratio;
+  const active=c.structure.active.slice();c.structure.active[b.dogbox17.fork]=false;c.structure.active[b.rackRig17.rack]=false;
+  const remaining=b.power17.remaining;powerStep17(c,b,1/480);steeringStep17(b,1/480);
+  const safe=b.power17.remaining===remaining&&b.angles17.every(x=>x===0);c.structure.active=active;
+  $('raceBack').click();return {ok:true,powered,turned,simulated,safe,low,high,wheels:r.wheels.length,parts:r.model.length};
+ });
+ console.log('Combined original vehicle with dogbox and rack '+JSON.stringify(combined));
+ assert.ok(combined.ok&&combined.powered&&combined.turned&&combined.simulated&&combined.safe,'Combined original vehicle: '+JSON.stringify(combined));
  const stop=await page.evaluate(()=>{
   const l={hub:1,rod:3,wheel:0,pivot:[-.035,0,0],tip:[-.03,0,-.012],end:[-.012,0,-.015]},r={hub:2,rod:4,wheel:1,pivot:[.035,0,0],tip:[.03,0,-.012],end:[.012,0,-.015]};
   const rig=rackLink17.validate({left:l,right:r,maxTravel:.02,parts:[1,2,3,4,5]}),range=rackTravelLimits17(rig);return {range,valid:!!range&&!!rackLink17.solve(rig,range.min)&&!!rackLink17.solve(rig,range.max)};
