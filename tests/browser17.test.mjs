@@ -127,6 +127,9 @@ try{
   $('raceBack').click();return out;
  });
  console.log('Missing geometry fail-closed in live vehicle '+JSON.stringify(missing));assert.equal(missing.dogCandidates,0);assert.equal(missing.rackCandidates,0);assert.ok(missing.energyUnchanged);assert.ok(missing.angles.every(x=>x===0));assert.ok(missing.omega.every(x=>x===0));
+ const dogJoiner=await page.evaluate(async()=>window.brickRaceTest.loadDogJoinerBench17());
+ console.log('Original dogbox split output bench '+JSON.stringify(dogJoiner));
+ if(dogJoiner.model)assert.deepEqual(dogJoiner.invalid,[]);
  const rackGuide=await page.evaluate(async()=>window.brickRaceTest.loadRackGuideBench17());
  console.log('Original guided pinion bench '+JSON.stringify(rackGuide));assert.ok(rackGuide.model,'No valid original rack and guide/pinion assembly: '+JSON.stringify(rackGuide.counters));assert.deepEqual(rackGuide.invalid,[]);
  const stop=await page.evaluate(()=>{
