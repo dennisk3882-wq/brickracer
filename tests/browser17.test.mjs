@@ -129,15 +129,16 @@ try{
  console.log('Missing geometry fail-closed in live vehicle '+JSON.stringify(missing));assert.equal(missing.dogCandidates,0);assert.equal(missing.rackCandidates,0);assert.ok(missing.energyUnchanged);assert.ok(missing.angles.every(x=>x===0));assert.ok(missing.omega.every(x=>x===0));
  const dogJoiner=await page.evaluate(async()=>window.brickRaceTest.loadDogJoinerBench17());
  console.log('Original dogbox split output bench '+JSON.stringify(dogJoiner));
- if(dogJoiner.model)assert.deepEqual(dogJoiner.invalid,[]);
+ assert.ok(dogJoiner.model,'Missing original split shaft');assert.deepEqual(dogJoiner.invalid,[]);
+ const fullDog=await page.evaluate(async()=>window.brickRaceTest.loadDogboxBench17());
+ console.log('Original complete dogbox '+JSON.stringify(fullDog));
+ assert.ok(fullDog.model,'Complete original dogbox: '+JSON.stringify(fullDog));assert.deepEqual(fullDog.invalid,[]);assert.ok(Math.abs(fullDog.low.ratio-5/3)<1e-8&&fullDog.high.ratio===1&&fullDog.neutral.ratio===0&&fullDog.disconnected);
  const rackGuide=await page.evaluate(async()=>window.brickRaceTest.loadRackGuideBench17());
  console.log('Original guided pinion bench '+JSON.stringify(rackGuide));assert.ok(rackGuide.model,'No valid original rack and guide/pinion assembly: '+JSON.stringify(rackGuide.counters));assert.deepEqual(rackGuide.invalid,[]);
  const fullRack=await page.evaluate(async()=>window.brickRaceTest.loadRackLinkBench17());
  console.log('Original complete rack linkage '+JSON.stringify(fullRack));
- if(fullRack.model){
-  assert.deepEqual(fullRack.invalid,[]);
-  assert.ok(fullRack.left&&fullRack.right);
- }
+ assert.ok(fullRack.model,'Complete original rack linkage: '+JSON.stringify(fullRack));assert.deepEqual(fullRack.invalid,[]);
+ assert.ok(fullRack.left.left.angle<0&&fullRack.left.right.angle<0&&fullRack.right.left.angle>0&&fullRack.right.right.angle>0);
  const stop=await page.evaluate(()=>{
   const l={hub:1,rod:3,wheel:0,pivot:[-.035,0,0],tip:[-.03,0,-.012],end:[-.012,0,-.015]},r={hub:2,rod:4,wheel:1,pivot:[.035,0,0],tip:[.03,0,-.012],end:[.012,0,-.015]};
   const rig=rackLink17.validate({left:l,right:r,maxTravel:.02,parts:[1,2,3,4,5]}),range=rackTravelLimits17(rig);return {range,valid:!!range&&!!rackLink17.solve(rig,range.min)&&!!rackLink17.solve(rig,range.max)};
@@ -154,6 +155,6 @@ try{
  });
  console.log('Original rack and dogbox geometry survey '+JSON.stringify(profiles));
  assert.deepEqual(errors,[]);
- assert.ok(dogJoiner.model&&fullRack.model,'Step 7 release gate: original split output and complete rack linkage must both pass; dog='+JSON.stringify(dogJoiner.counters)+' rack='+JSON.stringify(fullRack.counters||fullRack.guide?.counters));
+ assert.ok(dogJoiner.model&&fullDog.model&&fullRack.model,'Step 7 release gate: original split output and complete rack linkage must both pass; dog='+JSON.stringify(dogJoiner.counters)+' rack='+JSON.stringify(fullRack.counters||fullRack.guide?.counters));
  console.log('Browser integration passed');
 }finally{await browser?.close();server.kill();}
