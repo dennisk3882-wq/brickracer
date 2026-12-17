@@ -132,6 +132,12 @@ try{
  if(dogJoiner.model)assert.deepEqual(dogJoiner.invalid,[]);
  const rackGuide=await page.evaluate(async()=>window.brickRaceTest.loadRackGuideBench17());
  console.log('Original guided pinion bench '+JSON.stringify(rackGuide));assert.ok(rackGuide.model,'No valid original rack and guide/pinion assembly: '+JSON.stringify(rackGuide.counters));assert.deepEqual(rackGuide.invalid,[]);
+ const fullRack=await page.evaluate(async()=>window.brickRaceTest.loadRackLinkBench17());
+ console.log('Original complete rack linkage '+JSON.stringify(fullRack));
+ if(fullRack.model){
+  assert.deepEqual(fullRack.invalid,[]);
+  assert.ok(fullRack.left&&fullRack.right);
+ }
  const stop=await page.evaluate(()=>{
   const l={hub:1,rod:3,wheel:0,pivot:[-.035,0,0],tip:[-.03,0,-.012],end:[-.012,0,-.015]},r={hub:2,rod:4,wheel:1,pivot:[.035,0,0],tip:[.03,0,-.012],end:[.012,0,-.015]};
   const rig=rackLink17.validate({left:l,right:r,maxTravel:.02,parts:[1,2,3,4,5]}),range=rackTravelLimits17(rig);return {range,valid:!!range&&!!rackLink17.solve(rig,range.min)&&!!rackLink17.solve(rig,range.max)};
