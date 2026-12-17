@@ -310,6 +310,39 @@ try{
  const persisted=await page.evaluate(async ({id,carId})=>{await window.libraryReady16;const T=window.brickRaceTest;return {track:!!courses[id],vehicle:(await T.getVehicle21(carId))?.name};},workshop);
  assert.deepEqual(persisted,{track:true,vehicle:'CI-Wagen'});
 
+ // Final acceptance: phone portrait + landscape, actual simultaneous CDP touch contacts,
+ // persistent graphics quality, start/reset/return and visible editor/race.
+ const phone=await browser.newPage({viewport:{width:393,height:852},deviceScaleFactor:3,isMobile:true,hasTouch:true});
+ phone.on('pageerror',e=>errors.push('mobile: '+e.message));
+ try{
+  await phone.goto('http://127.0.0.1:8765/index.html',{waitUntil:'load',timeout:120000});
+  await phone.evaluate(async()=>{await window.libraryReady16;await window.rapierReady16;});
+  await phone.evaluate(()=>{blocks=preset('sport');changed();$('raceOpen').click();$('raceMode19').value='time';$('mode13').value='spatial';$('course').value='classic';$('motor17').value='off';$('rack17').checked=false;$('linkSteer17').checked=false;$('wire17').checked=false;$('requireMount17').checked=false;$('susp17').value='off';resetRace();});
+  const portrait=await phone.evaluate(()=>{const r=$('raceCanvas').getBoundingClientRect(),t=$('touchRace22').getBoundingClientRect();return {w:r.width,h:r.height,touch:t.width,compact:overlay.classList.contains('compact22'),visible:getComputedStyle($('touchRace22')).display!=='none',fits:t.right<=innerWidth+1&&t.bottom<=innerHeight+1};});
+  assert.ok(portrait.compact&&portrait.visible&&portrait.fits&&portrait.w>300&&portrait.h>400,'Portrait playable layout');
+  await phone.tap('#settings22');assert.ok(await phone.locator('#quality22').isVisible(),'Mobile setup drawer');
+  await phone.locator('#quality22').selectOption('low');
+  await phone.tap('#settings22');
+  await phone.setViewportSize({width:852,height:393});
+  await phone.waitForTimeout(300);
+  const landscape=await phone.evaluate(()=>{const c=$('raceCanvas').getBoundingClientRect(),t=$('touchRace22').getBoundingClientRect();return {w:c.width,h:c.height,fits:t.right<=innerWidth+1&&t.bottom<=innerHeight+1,visible:getComputedStyle($('touchRace22')).display!=='none',profile:window.brickRaceTest.graphics22()};});
+  assert.ok(landscape.visible&&landscape.fits&&landscape.w>600&&landscape.h>250,'Landscape playable layout');
+  assert.equal(landscape.profile.level,'low');assert.ok(landscape.profile.pixels<=850000,'Pixel budget respected');
+  const pad=await phone.locator('#steerPad22').boundingBox(),gas=await phone.locator('#gas22').boundingBox(),brake=await phone.locator('#brake22').boundingBox();
+  const cdp=await phone.context().newCDPSession(phone),p1={x:pad.x+pad.width*.17,y:pad.y+pad.height*.5,id:1},p2={x:gas.x+gas.width*.5,y:gas.y+gas.height*.5,id:2},p3={x:brake.x+brake.width*.5,y:brake.y+brake.height*.5,id:3};
+  async function send(type,touchPoints){await cdp.send('Input.dispatchTouchEvent',{type,touchPoints});}
+  await send('touchStart',[p1]);await send('touchStart',[p1,p2]);
+  const held=await phone.evaluate(()=>window.brickRaceTest.input22());assert.ok(held.actual.steer<-.4&&held.actual.throttle===1&&!held.actual.brake,'Actual two-finger steer + gas');
+  await send('touchStart',[p1,p2,p3]);const braking=await phone.evaluate(()=>window.brickRaceTest.input22());assert.ok(braking.actual.steer<-.4&&braking.actual.brake&&braking.actual.throttle===0,'Actual brake priority with three fingers');
+  await send('touchEnd',[]);const released=await phone.evaluate(()=>window.brickRaceTest.input22());assert.deepEqual(released.actual,{steer:0,throttle:0,brake:false},'All inputs released');
+  await phone.tap('#start22');assert.ok(await phone.evaluate(()=>running),'Mobile start');
+  await phone.tap('#reset22');assert.ok(await phone.evaluate(()=>!running),'Mobile reset');
+  await phone.tap('#raceBack');assert.ok(await phone.evaluate(()=>overlay.hidden),'Mobile return to 3D editor');
+  await phone.reload({waitUntil:'load',timeout:120000});
+  assert.equal(await phone.evaluate(()=>window.brickRaceTest.graphics22().mode),'low','Graphics selection persists');
+  console.log('Step 12 phone acceptance '+JSON.stringify({portrait,landscape,held,braking,released}));
+ }finally{await phone.close();}
+
  assert.deepEqual(errors,[]);
  assert.ok(dogJoiner.model&&fullDog.model&&fullRack.model,'Step 7 release gate: original split output and complete rack linkage must both pass; dog='+JSON.stringify(dogJoiner.counters)+' rack='+JSON.stringify(fullRack.counters||fullRack.guide?.counters));
  console.log('Browser integration passed');
